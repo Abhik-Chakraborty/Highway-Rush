@@ -1,4 +1,10 @@
 .git
+node_modules
+server/dist
+game/dist
+tools/dist
 server/out
 *.jar
-tools/__pycache__
+__pycache__
+.DS_Store
+.idea

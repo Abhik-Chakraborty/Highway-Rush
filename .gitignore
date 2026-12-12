@@ -1,6 +1,64 @@
+# ---------------------------------------------------------------------------
+# Highway Rush — .gitignore
+# Keep out: dependencies, build output, secrets, local tooling, OS/editor junk.
+# Tracked on purpose: source (game/src, server/src, tools), audio assets
+# (game/vo, game/sfx), static assets and the generated site pages.
+# ---------------------------------------------------------------------------
+
+# Dependencies
+node_modules/
+.npm/
+.pnp/
+.pnp.js
+.yarn/
+
+# Compiled TypeScript output (rebuilt by `npm run build`)
+server/dist/
+game/dist/
+tools/dist/
+*.tsbuildinfo
+
+# Secrets and environment — never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+id_rsa
+id_ed25519
+*credentials*
+*secret*
+secrets.json
+
+# Local tooling / editor config (may hold machine paths or private settings)
+.claude/settings.local.json
+.vscode/
+.idea/
+*.iml
+*.sublime-workspace
+*.code-workspace
+
+# Logs and caches
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.eslintcache
+.cache/
+coverage/
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Legacy Java build artifacts (from the pre-TypeScript server)
 server/out/
 *.jar
 __pycache__/
-.DS_Store
-.idea/
-*.iml

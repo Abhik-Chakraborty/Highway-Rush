@@ -1,18 +1,19 @@
-# ---- build: compile the server with the JDK only (no external libraries) ----
-FROM eclipse-temurin:21-jdk AS build
-WORKDIR /src
-COPY server/src ./src
-RUN mkdir -p out \
- && javac --release 21 -d out $(find src/main/java -name '*.java') \
- && cp -r src/main/resources/* out/ \
- && jar --create --file /src/highway-rush.jar --main-class com.highwayrush.Main -C out .
-
-# ---- run ----
-FROM eclipse-temurin:21-jre
+# ---- build: compile the TypeScript (client, server and site pages) with Node ----
+FROM node:22-slim AS build
 WORKDIR /app
-COPY --from=build /src/highway-rush.jar /app/highway-rush.jar
-RUN useradd --system --uid 10001 rush
-USER rush
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY game ./game
+COPY server ./server
+COPY tools ./tools
+RUN npm run build
+
+# ---- run: Node with only the compiled server + resources (no node_modules: zero runtime deps) ----
+FROM node:22-slim
+WORKDIR /app
+COPY --from=build /app/server/dist ./server/dist
+COPY --from=build /app/server/resources ./server/resources
+USER node
 ENV PORT=8080
 EXPOSE 8080
-CMD ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/highway-rush.jar"]
+CMD ["node", "server/dist/main.js"]

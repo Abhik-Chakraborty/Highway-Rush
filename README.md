@@ -2,18 +2,25 @@
 
 A free 3D bike racing and police chase game that runs in the browser, with online races for up to 9 players.
 
-- **Game**: Three.js, plain HTML and JavaScript (`game/`)
-- **Server**: Java 21, no frameworks or libraries (`server/`): HTTP, WebSocket, race rooms, website pages, SEO files
+- **Game**: Three.js and TypeScript (`game/src/`), compiled to browser ES modules
+- **Server**: Node.js and TypeScript (`server/src/`), no frameworks or runtime dependencies: HTTP, WebSocket, race rooms, website pages, SEO files
+- **Build tool**: TypeScript (`tools/build_site.ts`), generates the website pages from the game
 - **Player data**: stored in each player's browser (`localStorage`), not on the server
+
+TypeScript is used only to build the project; the running server has **no runtime dependencies** — it uses Node's built-in modules only (`http`, `net`, `crypto`, `fs`).
 
 ## Run it locally
 
-You need a JDK 21.
+You need Node.js 20 or newer.
 
 ```sh
-./run-local.sh
+npm install
+npm run build
+npm start
 # open http://localhost:8080
 ```
+
+Or just `./run-local.sh`, which runs all three.
 
 Open the game in two browser windows, choose **Road Race → Online**, create a private race in one window and join it with the code in the other.
 
@@ -34,31 +41,44 @@ Notes for the free plan:
 
 ```
 game/                      the game (edit here)
-  index.html               the whole game: rendering, physics, AI, police, multiplayer client
-  fps.js                   Strike Ops 5v5 mode
+  index.html               the page shell: menu, HUD and touch controls markup
+  src/
+    game.ts                the whole game: rendering, physics, AI, police, multiplayer client
+    fps.ts                 Strike Ops 5v5 mode
+    three.d.ts             ambient types for the CDN-loaded three.js
+  dist/                    compiled browser ES modules (game.js, fps.js) — build output
   vo/  sfx/                police voice lines and fall sounds
-tools/build_site.py        builds the website pages from game/ and the page text
+tools/
+  build_site.ts            builds the website pages from game/ and the page text
+  scripts/scores.html      the /scores page's client script
 server/
-  src/main/java/com/highwayrush/
-    Main.java              starts the server (PORT, SITE_URL)
-    http/HttpServer.java   HTTP/1.1 + WebSocket upgrade on virtual threads
-    http/WebSocket.java    RFC 6455 frames
-    http/Site.java         pages, static files, sitemap.xml, robots.txt, llms.txt, /api/*, 404
-    json/Json.java         tiny JSON reader/writer
-    race/RaceHub.java      matchmaking: quick race, private race codes, message routing
-    race/Room.java         one race: 9 seats, host, seed, packages, finish order, results
-    race/Player.java       one connected browser
-  src/main/resources/
-    pages/                 generated HTML pages (do not edit by hand, run tools/build_site.py)
+  src/
+    main.ts                starts the server (PORT, SITE_URL)
+    http/httpServer.ts     HTTP/1.1 on Node's http module + WebSocket upgrade
+    http/webSocket.ts      RFC 6455 frames, hand-rolled on raw sockets
+    http/site.ts           pages, static files, sitemap.xml, robots.txt, llms.txt, /api/*, 404
+    json/json.ts           tiny JSON reader/writer
+    race/raceHub.ts        matchmaking: quick race, private race codes, message routing
+    race/room.ts           one race: 9 seats, host, seed, packages, finish order, results
+    race/player.ts         one connected browser
+  resources/
+    pages/                 generated HTML pages (do not edit by hand, run npm run build:site)
     public/                favicon, og-image, site.css, game assets
-Dockerfile  render.yaml
+  dist/                    compiled server (build output)
+Dockerfile  render.yaml  package.json
 ```
 
-After changing anything in `game/` or the page text in `tools/build_site.py`:
+Build scripts (see `package.json`):
 
 ```sh
-python3 tools/build_site.py
+npm run build          # client + site pages + server
+npm run build:client   # game/src -> game/dist (tsc)
+npm run build:site     # regenerate server/resources/pages and copy game assets
+npm run build:server   # server/src -> server/dist (tsc)
+npm run typecheck      # type-check everything without emitting
 ```
+
+After changing anything in `game/` or the page text in `tools/build_site.ts`, run `npm run build` (or `npm run build:client && npm run build:site`).
 
 ## How online races work
 

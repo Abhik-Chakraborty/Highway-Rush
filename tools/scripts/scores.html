@@ -1,0 +1,17 @@
+<script>
+(function(){
+ const KEY='hr-profile-v1';let p=null;try{p=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+ const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const t=v=>v?Math.floor(v/60)+':'+(v%60).toFixed(1).padStart(4,'0'):'–';
+ const st=document.getElementById('stats'),h=document.getElementById('hist');
+ if(!p){st.innerHTML='';h.innerHTML='<div class="empty">No runs yet. <a href="/play">Play a race</a> and your results will appear here.</div>';document.getElementById('clear').hidden=true;return;}
+ document.getElementById('who').textContent='Player: '+(p.name||'Player 1')+' · playing since '+new Date(p.created).toLocaleDateString();
+ const card=(v,l)=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`;
+ st.innerHTML=card((p.highwayBest||0).toLocaleString(),'Best highway score')+card(p.races||0,'Races')+card(p.wins||0,'Wins')+card(p.podiums||0,'Podiums')+card(t(p.bestTimes&&p.bestTimes['3']),'Best 3-lap time')+card(t(p.bestTimes&&p.bestTimes['5']),'Best 5-lap time')+card('$'+(p.totalCash||0).toLocaleString(),'Cash earned');
+ const rows=(p.history||[]).map(e=>{const d=new Date(e.date).toLocaleString();
+  const res=e.mode==='race'?(e.result==='busted'?'Busted':(e.place+' of '+e.of+' · '+t(e.time))):('Score '+(e.score||0).toLocaleString()+' · '+(e.dist||0)+' km');
+  return `<tr><td>${esc(d)}</td><td>${e.mode==='race'?(e.online?'Online race':'Road race')+' · '+e.laps+' laps':'Highway'}</td><td>${esc(e.map)}</td><td>${esc(res)}</td><td>$${(e.cash||0).toLocaleString()}</td></tr>`;}).join('');
+ h.innerHTML=rows?`<div class="card" style="overflow-x:auto"><table><tr><th>When</th><th>Mode</th><th>Map</th><th>Result</th><th>Cash</th></tr>${rows}</table></div>`:'<div class="empty">No runs yet.</div>';
+ document.getElementById('clear').onclick=()=>{if(confirm('Delete your saved scores and history on this device?')){localStorage.removeItem(KEY);location.reload();}};
+})();
+</script>

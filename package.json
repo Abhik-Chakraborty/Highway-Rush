@@ -1,0 +1,25 @@
+{
+  "name": "highway-rush",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A free 3D bike racing and police chase browser game with online races, in TypeScript.",
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build:client": "tsc -p game/tsconfig.json",
+    "build:tools": "tsc -p tools/tsconfig.json",
+    "build:site": "npm run build:tools && node tools/dist/build_site.js",
+    "build:server": "tsc -p server/tsconfig.json",
+    "build": "npm run build:client && npm run build:site && npm run build:server",
+    "start": "node server/dist/main.js",
+    "dev": "npm run build && npm run start",
+    "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p game/tsconfig.json --noEmit && tsc -p tools/tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}

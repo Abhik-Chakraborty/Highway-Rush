@@ -14,4 +14,4 @@
 - Maps: coastal, desert, city, snowy mountains
 - Online: up to 9 players per race; AI riders fill empty seats; private races use a 5-letter code
 - Player data (scores, history) is stored in the browser's local storage, not on the server
-- Server: Java 21, WebSocket at /ws/race
+- Server: Node.js (TypeScript), WebSocket at /ws/race

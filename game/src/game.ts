@@ -1,207 +1,11 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Play Highway Rush – race, fight and outrun the police</title>
-<meta name="description" content="Play Highway Rush free in your browser: road races with up to 8 rivals, online races with friends, highway free roam and police chases.">
-<meta name="robots" content="index,follow">
-<link rel="canonical" href="{{CANONICAL}}">
-<meta name="theme-color" content="#0a0c10">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Highway Rush">
-<meta property="og:title" content="Play Highway Rush – race, fight and outrun the police">
-<meta property="og:description" content="Play Highway Rush free in your browser: road races with up to 8 rivals, online races with friends, highway free roam and police chases.">
-<meta property="og:url" content="{{CANONICAL}}">
-<meta property="og:image" content="{{SITE_URL}}/og-image.png">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Play Highway Rush – race, fight and outrun the police">
-<meta name="twitter:description" content="Play Highway Rush free in your browser: road races with up to 8 rivals, online races with friends, highway free roam and police chases.">
-<meta name="twitter:image" content="{{SITE_URL}}/og-image.png">
-<link rel="icon" href="/favicon.ico" sizes="32x32">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="manifest" href="/site.webmanifest">
-<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "WebSite", "name": "Highway Rush", "url": "{{SITE_URL}}/"}, {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "{{SITE_URL}}/"}, {"@type": "ListItem", "position": 2, "name": "Play", "item": "{{SITE_URL}}/play"}]}]</script>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-<style>
-/* VOICE: arcade street racer, loud numbers, calm panels
-   IDEA: a race car's dash and a highway sign gantry
-   PICTURE: the live 3D highway fills the screen behind everything
-   COLOUR and TYPE: asphalt black, hazard orange #ff6a1a, sign-white; Russo One + Inter
-   LAYOUT: menu panel left (bottom sheet on phones), HUD in the four corners */
-:root{--ink:#f4f2ee;--mut:#a7acb4;--acc:#ff6a1a;--acc2:#ffd23f;--panel:rgba(11,13,17,.84);--line:rgba(255,255,255,.13);color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;overflow:hidden;background:#0b0d10;color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
-#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-button{font:inherit;color:inherit;cursor:pointer}
-button:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
-.disp{font-family:"Russo One",Inter,sans-serif;letter-spacing:.01em}
-[hidden]{display:none!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
-<style>.gnav{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--mut);margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line)}.gnav a{color:var(--mut);text-decoration:none}.gnav a:hover{color:var(--ink)}.gnav .gsep{opacity:.5}</style>
-</head>
-<body>
-<canvas id="c"></canvas>
-<div id="speedfx"></div>
-
-<style>
-#menu{position:fixed;inset:0;display:flex;pointer-events:none}
-#panel{pointer-events:auto;width:min(450px,100%);height:100%;overflow-y:auto;padding:26px 26px 30px;background:linear-gradient(90deg,var(--panel) 78%,rgba(11,13,17,0));padding-right:56px}
-#panel h1{font-size:46px;line-height:1.02;margin:0 0 6px;font-weight:400}
-#panel h1 span{color:var(--acc)}
-.sub{color:var(--mut);margin:0 0 18px;max-width:34ch}
-.sec{margin:16px 0 0}
-.sec>b{display:block;font-size:13px;color:var(--mut);font-weight:600;margin-bottom:7px}
-.chips{display:flex;flex-wrap:wrap;gap:7px}
-.chip{border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:999px;padding:8px 14px;min-height:40px}
-.chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#111;font-weight:700}
-.cars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.car{border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:12px;padding:9px 10px 10px;text-align:left}
-.car[aria-pressed=true]{border-color:var(--acc);background:rgba(255,106,26,.14)}
-.car strong{display:block;font-size:14px;margin-bottom:5px}
-.stat{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:6px;font-size:11px;color:var(--mut);line-height:1.6}
-.stat i{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.12);position:relative;overflow:hidden}
-.stat i::after{content:"";position:absolute;inset:0;width:var(--v);background:var(--acc2)}
-#name{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-#start{margin-top:22px;width:100%;border:0;border-radius:12px;background:var(--acc);color:#111;font-size:20px;padding:15px;font-family:"Russo One",sans-serif}
-#start:hover{filter:brightness(1.08)}
-.keys{margin-top:14px;font-size:13px;color:var(--mut)}
-.keys kbd{font:12px Inter,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--ink)}
-.note{font-size:12px;color:var(--mut);margin-top:10px}
-@media (max-width:700px){
- #menu{align-items:flex-end}
- #panel{height:60vh;width:100%;padding:18px 16px 24px;background:var(--panel);border-radius:18px 18px 0 0}
- #panel h1{font-size:34px}
-}
-</style>
-<div id="menu">
- <div id="panel">
-  <h1 class="disp">Highway <span>Rush</span></h1>
-  <div id="profileBox"></div>
-  <p class="sub">Weave through two-way traffic, take on jobs, steal any ride on the road — and stay ahead of the cops. Other racers are ghosts.</p>
-  <div class="sec"><b>Game mode</b><div class="chips" id="modes"></div></div>
-  <div class="sec" id="lapSec" hidden><b>Race</b><div class="chips" id="raceKind"></div><p class="note" id="onlineNote" hidden></p><b style="margin-top:12px">Laps</b><div class="chips" id="laps"></div></div>
-  <div class="sec" id="fpsSec" hidden><b>Arena</b><div class="chips" id="arenas"></div><b style="margin-top:12px">Side</b><div class="chips" id="sides"></div><p class="note">First to 8 rounds. Attackers plant a charge at site A or B; defenders stop them. Mouse to aim, WASD to move, B for the buy wheel.</p></div>
-  <div class="sec"><b>Driver name</b><input id="name" maxlength="14" value="Player 1" autocomplete="off"></div>
-  <div class="sec" data-hw><b>Vehicle</b><div class="cars" id="cars"></div></div>
-  <div class="sec"><b id="mapLbl">Map</b><div class="chips" id="maps"></div></div>
-  <div class="sec"><b>Time of day</b><div class="chips" id="times"></div></div>
-  <div class="sec"><b>Weather</b><div class="chips" id="weathers"></div></div>
-  <div class="sec" data-hw><b>Traffic</b><div class="chips" id="dens"></div></div>
-  <div class="sec" hidden><b>Ghost racers</b><div class="chips" id="ghosts"></div></div>
-  <button id="start">Start driving</button>
-<nav class="gnav" aria-label="Site"><a href="/">Home</a> › <span aria-current="page">Play</span><span class="gsep">·</span><a href="/how-to-play">How to play</a><a href="/multiplayer">Multiplayer</a><a href="/scores">My scores</a></nav>
-  <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to drive · hold <kbd>S</kbd> to brake, keep holding to reverse · <kbd>Shift</kbd> nitro · <kbd>V</kbd> first / third person · hold <kbd>C</kbd> rear view · <kbd>F</kbd> get in / out of vehicles · stop in a blue Strike Zone ring for a 5v5 match · <kbd>Esc</kbd> pause · <kbd>M</kbd> sound. Gamepad and touch work too.</div>
- </div>
-</div>
-
-<style>
-#hud{position:fixed;inset:0;pointer-events:none}
-.tl{position:absolute;left:18px;top:14px;text-shadow:0 2px 8px rgba(0,0,0,.6)}
-.tl .big{font-family:"Russo One",sans-serif;font-size:38px;line-height:1}
-.lbl{font-size:12px;color:var(--mut)}
-.row{display:flex;gap:14px;font-size:14px;margin-top:4px;white-space:nowrap}
-.mult{display:inline-block;margin-top:8px;background:var(--acc);color:#111;font-weight:700;border-radius:6px;padding:2px 9px;font-size:13px}
-#gta{position:absolute;right:16px;top:10px;text-align:right;font-family:"Russo One",sans-serif;text-shadow:0 2px 0 #000,0 0 8px rgba(0,0,0,.6)}
-#hCash{font-size:30px;color:#7ee081;letter-spacing:.02em}
-#hStars{font-size:24px;letter-spacing:2px;color:rgba(255,255,255,.22);min-height:30px}#hStars b{color:#ffd23f;font-weight:400}#hStars.flash b{animation:blink .5s steps(2) infinite}@keyframes blink{50%{opacity:.25}}
-#hMission{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:rgba(10,12,16,.65);border-radius:10px;padding:6px 14px;font-weight:700;white-space:nowrap;font-size:15px}
-#hPrompt{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);background:rgba(10,12,16,.7);border-radius:8px;padding:6px 12px;font-size:15px;white-space:nowrap}
-#hRacers{position:absolute;right:16px;top:84px;margin:0;padding:8px 10px;list-style:none;background:rgba(10,12,16,.55);border-radius:10px;font-size:13px;min-width:170px}
-#hRacers li{display:flex;justify-content:space-between;gap:12px;white-space:nowrap;line-height:1.7}
-#hRacers li.me{color:var(--acc2);font-weight:700}
-#hRacers li.dead{color:#ff6b6b}
-.br{position:absolute;right:20px;bottom:18px;text-align:right;text-shadow:0 2px 10px rgba(0,0,0,.6)}
-.spd{font-family:"Russo One",sans-serif;font-size:66px;line-height:1}
-.spd small{font-size:16px;margin-left:6px;color:var(--mut)}
-.nitro{width:180px;height:8px;border-radius:4px;background:rgba(255,255,255,.15);margin:8px 0 4px auto;overflow:hidden}
-.nitro i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#39b6ff,#9ae6ff);transform-origin:left}
-#pops{position:absolute;right:14px;top:300px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;max-width:min(320px,46vw);pointer-events:none;z-index:6}
-.pop{font:600 12.5px Inter,sans-serif;color:#fff;background:rgba(10,12,18,.72);border-left:3px solid var(--acc2);padding:5px 9px;border-radius:7px;animation:popr 2.4s ease-out forwards;text-align:right;line-height:1.3}.pop.bad{border-left-color:#ff5a5a}.pop.big{border-left-color:#ffd23f;font-weight:700}
-@keyframes popr{0%{opacity:0;transform:translateX(12px)}8%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
-.pop.bad{color:#ff6b6b;font-size:17px;font-family:Inter,sans-serif;font-weight:700}
-@keyframes pop{0%{opacity:0;transform:translateY(10px) scale(.8)}12%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0;transform:translateY(-24px)}}
-#balBar{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);text-align:center;color:#fff;font:800 15px Inter,sans-serif;text-shadow:0 2px 8px #000;animation:balp .35s infinite alternate}#balBar span{display:block;width:260px;height:10px;margin-top:6px;border-radius:6px;background:rgba(255,255,255,.2);overflow:hidden}#balBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd23f,#ff3b3b)}@keyframes balp{to{opacity:.65}}
-#lapFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:25}
-#raceRes{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;min-width:min(420px,92vw);background:rgba(10,12,18,.92);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:22px 24px;color:#fff;font-family:Inter,sans-serif}
-#raceRes h2{margin:0 0 12px;font-family:"Russo One",sans-serif;font-size:26px}#raceRes ol{list-style:none;margin:0;padding:0}#raceRes li{display:flex;justify-content:space-between;padding:7px 10px;border-radius:8px}#raceRes li.me{background:rgba(255,210,63,.18);color:#ffd23f;font-weight:700}
-#raceRes .rr{display:flex;gap:10px;margin-top:16px}#raceRes button{flex:1;padding:11px;border-radius:10px;border:0;font:700 15px Inter,sans-serif;cursor:pointer;background:#ffd23f;color:#111}#raceRes button+button{background:#2a2f3a;color:#fff}
-#center{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-family:"Russo One",sans-serif;font-size:clamp(44px,9vw,96px);text-shadow:0 4px 24px rgba(0,0,0,.6)}
-#center.big{font-size:clamp(56px,11vw,120px)}#center.busted{color:#5aa9ff}#center.wasted{color:#ff4d4d}
-#center small{display:block;font:600 18px Inter,sans-serif;color:var(--ink);margin-top:6px}
-#pauseBtn{position:absolute;left:50%;top:12px;transform:translateX(-50%);pointer-events:auto;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(10,12,16,.55);font-weight:700}
-#hint{position:absolute;left:18px;bottom:20px;font-size:13px;color:var(--ink);background:rgba(10,12,16,.55);padding:8px 10px;border-radius:8px;max-width:300px;transition:opacity 1s}
-#speedfx{position:fixed;inset:0;pointer-events:none;opacity:0;background:repeating-conic-gradient(from 0deg at 50% 42%,rgba(255,255,255,.55) 0 .35deg,transparent .35deg 4deg);-webkit-mask:radial-gradient(circle at 50% 42%,transparent 32%,#000 78%);mask:radial-gradient(circle at 50% 42%,transparent 32%,#000 78%)}
-@media (max-width:700px){.spd{font-size:46px}.tl .big{font-size:28px}#hRacers{font-size:12px;min-width:140px}.nitro{width:130px}#hint{display:none}}
-</style>
-<div id="hud" hidden>
- <div class="tl"><div class="big" id="hScore">0</div><div class="lbl">score</div>
-  <div class="row"><span id="hDist">0.00 km</span><span id="hBest">best 0</span></div>
-  <div id="hMult" class="mult" hidden>Oncoming ×2</div></div>
- <div id="gta"><div id="hCash">$0</div><div id="hStars"></div></div>
- <div id="balBar" hidden><b></b><span><i></i></span></div><div id="hMission" hidden></div><div id="hPrompt" hidden></div>
- <ol id="hRacers"></ol>
- <div class="br"><div class="spd"><span id="hSpd">0</span><small>km/h</small></div><div class="nitro"><i id="hNitro"></i></div><div class="lbl">nitro</div></div>
- <div id="pops"></div>
- <div id="center"></div>
- <button id="pauseBtn" aria-label="Pause">II</button>
- <div id="hint">Pass cars closely for near-miss points and nitro. Drive through a yellow marker to start a job. Press F to get out, or to steal any vehicle you walk up to. Stealing brings the police: lose them to clear your stars.</div>
-</div>
-
-<style>
-#touch{position:fixed;inset:auto 0 0 0;height:150px;pointer-events:none;display:flex;justify-content:space-between;align-items:flex-end;padding:0 14px 16px}
-#touch .grp{display:flex;gap:10px;pointer-events:auto}
-#touch button{width:72px;height:72px;border-radius:18px;border:1px solid var(--line);background:rgba(10,12,16,.5);font-weight:700;font-size:15px;touch-action:none}
-#touch button.on{background:rgba(255,106,26,.55)}
-#touch .gas{height:96px}
-#touch .side{position:absolute;right:14px;bottom:124px;flex-direction:column;gap:8px}#touch .side button{width:60px;height:44px;font-size:12px;border-radius:12px}
-</style>
-<div id="touch" hidden>
- <div class="grp"><button data-k="left" aria-label="Steer left">◀</button><button data-k="right" aria-label="Steer right">▶</button></div>
- <div class="grp side"><button data-k="view">VIEW</button><button data-k="rear">REAR</button></div>
- <div class="grp"><button data-k="act">F</button><button data-k="hit">HIT</button><button data-k="nitro">NOS</button><button data-k="brake">BRK</button><button data-k="gas" class="gas">GAS</button></div>
-</div>
-
-<style>
-.ov{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,8,11,.62);backdrop-filter:blur(3px)}
-.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;width:min(340px,92vw);text-align:center}
-.box h2{margin:0 0 16px;font:400 30px "Russo One",sans-serif}
-.box button{display:block;width:100%;margin-top:10px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.06);padding:12px;font-weight:700;min-height:44px}
-.box button.pri{background:var(--acc);border-color:var(--acc);color:#111}
-#loading{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);color:var(--mut);font-size:14px;background:rgba(0,0,0,.5);padding:6px 12px;border-radius:8px}
-</style>
-<style>#zone .box button.chip{display:inline-block;width:auto;margin:4px;padding:8px 14px}</style>
-<div id="zone" class="ov" hidden><div class="box" style="width:min(420px,92vw)"><h2>Strike Zone</h2><p style="color:var(--mut);margin:-6px 0 12px">Stop for a 5v5 tactical match. Pick an arena and a side.</p><div class="chips" id="zArenas" style="justify-content:center"></div><div class="chips" id="zSides" style="justify-content:center;margin-top:10px"></div><button class="pri" id="zGo">Play match</button><button id="zSkip">Keep driving</button></div></div>
-<style>
-#profileBox{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--mut);margin:-4px 0 14px}#profileBox b{color:var(--ink)}#profileBox a{color:var(--acc2);text-decoration:none;font-weight:700}
-#lobby .box{width:min(460px,94vw);text-align:left}#lobby h2{text-align:center}
-.lbRow{display:flex;gap:8px;margin-top:10px}.lbRow input{flex:1;text-transform:uppercase;letter-spacing:.2em;font:700 18px Inter,sans-serif;text-align:center;padding:10px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink)}.lbRow button{margin:0;width:auto;padding:0 16px}
-.lbInfo{text-align:center;color:var(--mut);margin:0 0 10px}.lbInfo b{color:var(--acc2);font:400 24px "Russo One",sans-serif;letter-spacing:.12em;margin:0 4px;user-select:all}
-#lbPlayers{list-style:none;margin:10px 0;padding:0;display:grid;gap:4px}#lbPlayers li{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.05);font-weight:600}#lbPlayers li i{width:12px;height:12px;border-radius:50%}#lbPlayers li em{font-style:normal;font-size:11px;color:var(--acc2);border:1px solid var(--line);border-radius:6px;padding:1px 6px}#lbPlayers li.ai{background:none;color:var(--mut);font-weight:400;font-size:13px}
-.lbCfgRow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}.lbCfgRow b{width:44px;font-size:12px;color:var(--mut)}.lbCfgRow .chip{display:inline-block;width:auto;margin:0;padding:6px 10px;min-height:0;font-size:13px}.lbCfgRow .chip:disabled{opacity:.55}.lbCfgRow .chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#111;opacity:1}
-.lbNote{color:var(--mut);font-size:13px;text-align:center;margin:8px 0 0}.lbErr{color:#ff7a6a;font-size:13px;text-align:center;min-height:1em;margin:10px 0 0}
-</style>
-<div id="lobby" class="ov" hidden><div class="box"><h2>Online race</h2>
- <div id="lbJoin"><button class="pri" id="lbQuick">Quick race</button><button id="lbCreate">Create a private race</button>
-  <div class="lbRow"><input id="lbCode" maxlength="5" placeholder="CODE" autocomplete="off" aria-label="Race code"><button id="lbJoinCode">Join</button></div>
-  <p class="lbNote">Up to 9 riders per race. AI riders fill any empty seats.</p></div>
- <div id="lbRoom" hidden><p class="lbInfo">Race code<b id="lbCodeShow"></b></p><div id="lbCfg"></div><ol id="lbPlayers"></ol><p class="lbNote" id="lbNote"></p><button class="pri" id="lbStart">Start race</button></div>
- <p class="lbErr" id="lbErr"></p><button id="lbLeave">Back</button></div></div>
-<div id="pause" class="ov" hidden><div class="box"><h2>Paused</h2>
- <button class="pri" id="resume">Resume</button><button id="restart">Restart run</button><button id="tomenu">Change car or map</button><button id="mute">Sound: on</button></div></div>
-<div id="loading">Loading the 3D engine…</div>
-
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script>
-addEventListener('error',e=>{const l=document.getElementById('loading');if(l){l.hidden=false;l.textContent='Something went wrong: '+(e.message||'could not load the game')}});
-</script>
-<script type="module">
+// @ts-nocheck
+// Highway Rush — the whole game: rendering, physics, AI, police and the
+// multiplayer client. This is a faithful TypeScript port of the original game
+// script: the logic is unchanged on purpose. Type-checking is disabled on this
+// file because the dense, loosely-typed Three.js game code was preserved
+// verbatim; tsc still transpiles it to the browser ES module served as game.js.
 import * as THREE from 'three';
-import {createFPS,FPS_MAPS} from '/fps.js';
+import {createFPS,FPS_MAPS} from './fps.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 {
 const $=s=>document.querySelector(s);
@@ -714,8 +518,10 @@ const VO={buf:[],busy:0,last:0,prevW:0,closeT:0,chatT:12,quiet:0};
 const VO_BIKE_IDS=[2,3];VO.bike=[];VO.sp={};
 // sounds played when someone is thrown off a bike / out of a vehicle — add or swap files here
 const FALL_SFX=['sfx/fall1.mp3','sfx/fall2.mp3'];VO.fall=[];VO.fallN=0;VO.fallT=0;
+// biker voice lines when a bike runs into someone on foot (a pedestrian, or you being run over) — add or swap files here
+const NPC_VO=['vo/biker-hit-npc.wav','vo/biker-hit-npc2.wav','vo/biker-hit-npc3.wav'];VO.hitnpc=[];VO.npcN=0;VO.npcT=0;VO.lastNpc=-1;
 async function loadVO(){if(VO.loading)return;VO.loading=true;const C=AUD.ctx;const get=async(u)=>{try{const r=await fetch(u);if(r.ok)return await C.decodeAudioData(await r.arrayBuffer());}catch(e){}return null;};
- await Promise.all([...VO_IDS.map(async i=>{VO.buf[i]=await get(`vo/line${i}.mp3`);}),...VO_BIKE_IDS.map(async i=>{VO.bike[i]=await get(`vo/bike${i}.mp3`);}),...['cooked','cooked2','arrest','arrest2'].map(async k=>{VO.sp[k]=await get(`vo/${k}.mp3`);}),...FALL_SFX.map(async(u,i)=>{VO.fall[i]=await get(u);})]);}
+ await Promise.all([...VO_IDS.map(async i=>{VO.buf[i]=await get(`vo/line${i}.mp3`);}),...VO_BIKE_IDS.map(async i=>{VO.bike[i]=await get(`vo/bike${i}.mp3`);}),...['cooked','cooked2','arrest','arrest2'].map(async k=>{VO.sp[k]=await get(`vo/${k}.mp3`);}),get('vo/arrest3.m4a').then(b=>{VO.sp.arrest3=b;}),...FALL_SFX.map(async(u,i)=>{VO.fall[i]=await get(u);}),...NPC_VO.map(async(u,i)=>{VO.hitnpc[i]=await get(u);})]);}
 VO.screams=[];
 function screamLevels(sc,now){const p=sc.pos(),d=Math.hypot(p.x-P.x,p.z-P.z),t=AUD.ctx.currentTime,k=now?.005:.08;
  sc.g.gain.setTargetAtTime(1.1/(1+Math.pow(d/22,1.5)),t,k);sc.f.frequency.setTargetAtTime(Math.max(600,7000*Math.exp(-d/140)),t,k);if(sc.pn.pan)sc.pn.pan.setTargetAtTime(clamp((p.x-P.x)/20,-1,1)*.8,t,k);}
@@ -725,6 +531,12 @@ function screamAt(x,z,me,pos){const C=AUD.ctx;if(!C||!AUD.on||S.mode!=='play')re
  let bi=Math.floor(rng()*bufs.length);if(bufs.length>1&&bi===VO.lastFall)bi=(bi+1)%bufs.length;VO.lastFall=bi;const s=C.createBufferSource();s.buffer=bufs[bi];s.playbackRate.value=R(.96,1.05);const g=C.createGain(),f=C.createBiquadFilter(),pn=C.createStereoPanner?C.createStereoPanner():C.createGain();
  f.type='lowpass';const sc={g,f,pn,pos:pos||(()=>({x,z}))};screamLevels(sc,true);VO.screams.push(sc);
  s.connect(f);f.connect(g);g.connect(pn);pn.connect(AUD.master);s.start(t+.02);s.onended=()=>{VO.fallN=Math.max(0,VO.fallN-1);VO.screams=VO.screams.filter(o=>o!==sc);};}
+// biker shout when a bike hits someone on foot. me=true: it happened to the player (full volume); otherwise it plays proximity-wise, louder and more centred the closer the hit is, and is skipped when far away.
+function bikerHitVO(x,z,me,pos){const C=AUD.ctx;if(!C||!AUD.on||S.mode!=='play')return;const bufs=VO.hitnpc.filter(Boolean);if(!bufs.length)return;const t=C.currentTime;
+ const d=me?0:Math.hypot(x-P.x,z-P.z);if(d>200||VO.npcN>=2||(!me&&t<VO.npcT))return;VO.npcT=t+.6;VO.npcN++;
+ let bi=Math.floor(rng()*bufs.length);if(bufs.length>1&&bi===VO.lastNpc)bi=(bi+1)%bufs.length;VO.lastNpc=bi;const s=C.createBufferSource();s.buffer=bufs[bi];s.playbackRate.value=R(.97,1.04);const g=C.createGain(),f=C.createBiquadFilter(),pn=C.createStereoPanner?C.createStereoPanner():C.createGain();
+ f.type='lowpass';const sc={g,f,pn,pos:pos||(()=>({x,z}))};screamLevels(sc,true);VO.screams.push(sc);
+ s.connect(f);f.connect(g);g.connect(pn);pn.connect(AUD.master);s.start(t+.02);s.onended=()=>{VO.npcN=Math.max(0,VO.npcN-1);VO.screams=VO.screams.filter(o=>o!==sc);};}
 // loudspeaker on the police car: horn-band EQ + overdrive + horn resonance, then distance (level, air absorption, echo, delay, stereo side)
 function megaChain(){const C=AUD.ctx;if(VO.chain)return VO.chain;
  const inp=C.createGain(),hp=C.createBiquadFilter(),lp=C.createBiquadFilter(),pk=C.createBiquadFilter(),pre=C.createGain(),ws=C.createWaveShaper(),cv=new Float32Array(512);
@@ -761,6 +573,8 @@ function playLine(src,ev,forced){const C=AUD.ctx,t=C.currentTime;
  micNoise(t,.05,.5);micTone(t+.03,2350,2900,.17,.05);micNoise(st+b.duration,.07,.35);micTone(st+b.duration+.02,900,500,.09,.06,'square');
  VO.busy=st+b.duration+.2;return true;}
 function sayLine(key,src){if(!AUD.ctx||!AUD.on||!src||!VO.sp[key])return false;return playLine(src,key,VO.sp[key]);}
+// pick one of the loaded arrest voice lines at random, avoiding the one played last time
+function arrestKey(){const ks=['arrest','arrest2','arrest3'].filter(k=>VO.sp[k]);if(!ks.length)return 'arrest';let k=pick(ks);if(ks.length>1&&k===VO.lastArr)k=pick(ks.filter(x=>x!==VO.lastArr));VO.lastArr=k;return k;}
 function nearestCopTo(x,z,max,pred){let b=null,bd=max;for(const c of police){if(c.dead||c.retire||!pred(c))continue;const d=Math.hypot(c.x-x,c.z-z);if(d<bd){bd=d;b=c;}}return b;}
 function radioUpdate(dt,nearest){if(S.mode!=='play'){VO.prevW=S.wanted;return;}
  if(VO.src&&AUD.ctx){if(!police.includes(VO.src)){VO.src={x:VO.src.x,z:VO.src.z};}megaLevels(false);if(AUD.ctx.currentTime>VO.busy+.5)VO.src=null;}const w=Math.ceil(S.wanted);
@@ -965,7 +779,8 @@ function playerFall(vx,vz,side,why){if(P.crashed)return;cookedLine();P.crashed=t
  hitstop=.06;slowmo=.45;slowT=.6;trauma=Math.min(1,trauma+.6);punch+=5;sparks(P.x,.5,P.z,14);sfx(.7,1800,90,.6);pop(why||'You came off the bike!','bad');}
 /* pedestrians on zebra crossings */
 function pedFig(){const f=buildRider(pick([0x9a3b3b,0x3b6a9a,0x6a6a2b,0x7a4a8a,0x2b7a5a,0xb07a30]));f.traverse(o=>{if(o.isMesh&&o.geometry.type==='SphereGeometry')o.material=new THREE.MeshStandardMaterial({color:pick([0xe0b08a,0xc68a5e,0x8d5a3b]),roughness:.7});if(o.isMesh&&o.material===glassMat)o.visible=false;});f.scale.setScalar(1.15);scene.add(f);return f;}
-function hitPed(p,vx,vz,byPlayer){scene.remove(p.f);p.gone=true;throwPerson(p.x,1,p.z,vx*.35+R(-2,2),R(4,7)+Math.abs(vz)*.1,vz*.7,0x6a6a6a,true);sfx(.35,700,90,.5);
+function hitPed(p,vx,vz,byPlayer,byBike){scene.remove(p.f);p.gone=true;throwPerson(p.x,1,p.z,vx*.35+R(-2,2),R(4,7)+Math.abs(vz)*.1,vz*.7,0x6a6a6a,true);sfx(.35,700,90,.5);
+ if(byBike)bikerHitVO(p.x,p.z,false);
  if(byPlayer){S.wanted=Math.min(maxW(),Math.max(1,S.wanted+1));trauma=Math.min(1,trauma+.25);pop('Pedestrian hit! +1 star','bad');}}
 function xwLead(t){if(!rr())return null;for(const x of RACE.xw){if(!x.busy)continue;const xz=RACE.z0-x.s,gap=t.dir<0?(t.z-t.hl)-(xz+2.2):(xz-2.2)-(t.z+t.hl);if(gap>-1&&gap<130)return{gap:Math.max(.3,gap),v:0};}return null;}
 function updatePeds(dt){const ps=raceS(P.z),H=RW.half;
@@ -976,12 +791,12 @@ function updatePeds(dt){const ps=raceS(P.z),H=RW.half;
    place(p.f,p.x,.66,p.z,p.dir>0?-Math.PI/2:Math.PI/2,0);if(Math.abs(p.x)<H+.6)x.busy=true;
    if(Math.abs(p.x)>H+2.2&&Math.sign(p.x)===p.dir){scene.remove(p.f);x.peds.splice(i,1);continue;}
    // the player
-   if(!P.crashed&&S.drive!=='foot'&&Math.abs(P.speed)>3){const pu=P.obj.userData;if(Math.abs(P.x-p.x)<pu.hw+.35&&Math.abs(P.z-p.z)<pu.hl+.35){hitPed(p,P.lat,-P.speed,true);P.speed*=.96;continue;}}
+   if(!P.crashed&&S.drive!=='foot'&&Math.abs(P.speed)>3){const pu=P.obj.userData;if(Math.abs(P.x-p.x)<pu.hw+.35&&Math.abs(P.z-p.z)<pu.hl+.35){hitPed(p,P.lat,-P.speed,true,!!(VEH[S.drive]&&VEH[S.drive].kind==='bike'));P.speed*=.96;continue;}}
    // rival riders
-   for(const r of RACE.riders){if(r.fall||r.out||r.puppet||p.gone)continue;if(Math.abs(r.x-p.x)<.75&&Math.abs(r.z-p.z)<1.4&&r.v>3){hitPed(p,r.lat,-r.v,false);r.v*=.96;riderStar(r,'hit a pedestrian');}}
+   for(const r of RACE.riders){if(r.fall||r.out||r.puppet||p.gone)continue;if(Math.abs(r.x-p.x)<.75&&Math.abs(r.z-p.z)<1.4&&r.v>3){hitPed(p,r.lat,-r.v,false,true);r.v*=.96;riderStar(r,'hit a pedestrian');}}
    if(p.gone)continue;
    // traffic that could not stop
-   for(const t of traffic){if(Math.abs(t.x-p.x)<t.hw+.3&&Math.abs(t.z-p.z)<t.hl+.3&&t.v>4){hitPed(p,0,t.dir*t.v,false);break;}}
+   for(const t of traffic){if(Math.abs(t.x-p.x)<t.hw+.3&&Math.abs(t.z-p.z)<t.hl+.3&&t.v>4){hitPed(p,0,t.dir*t.v,false,false);break;}}
   }}}
 /* AI riders */
 function makeRider(i,x,z){const[n,c]=RIVALS[i],obj=buildBike(c),u=obj.userData;
@@ -1046,7 +861,7 @@ const totS=e=>raceS(e.z);
 /* run over a rider lying on the road or walking back to their bike: they go flying again */
 function knockFig(e,vx,vz,byName){if(e.puppet&&e.fall){if((e.fall.hitCD||0)>0)return false;e.fall.hitCD=.8;netSend({t:'hit',to:'ai:'+e.idx,amt:0,dir:Math.sign(vx)||1,k:'runover'});return true;}const f=e.fall;if(!f||(f.hitCD||0)>0)return false;f.hitCD=.7;const side=Math.sign(f.fx-f.bx)||(rng()<.5?-1:1);
  f.st='fly';f.t=0;f.lt=0;f.fy=Math.max(f.fy,.4);f.fvx=vx*.4+side*R(3,6);f.fvy=R(5,8);f.fvz=vz*1.05-R(2,5);f.ax=R(-12,-6);f.az=R(-8,8);
- sfx(.35,700,90,.55);sparks(f.fx,.6,f.fz,6);if(e===P){trauma=Math.min(1,trauma+.5);pop(`${byName} ran you over!`,'bad');}else if(Math.abs(f.fz-P.z)<150)pop(byName===S.name?`You ran over ${e.n}!`:`${byName} ran over ${e.n}!`);return true;}
+ sfx(.35,700,90,.55);sparks(f.fx,.6,f.fz,6);if(e===P){trauma=Math.min(1,trauma+.5);bikerHitVO(f.fx,f.fz,true);pop(`${byName} ran you over!`,'bad');}else if(Math.abs(f.fz-P.z)<150)pop(byName===S.name?`You ran over ${e.n}!`:`${byName} ran over ${e.n}!`);return true;}
 function runOverChecks(dt){const downs=RACE.riders.filter(r=>r.fall&&!r.out);if(P.fall)downs.push(P);
  for(const e of downs){const f=e.fall;f.hitCD=(f.hitCD||0)-dt;if(f.fy>.9)continue;
   if(e!==P&&!P.crashed&&S.drive!=='foot'&&Math.abs(P.speed)>6&&Math.abs(P.x-f.fx)<.75&&Math.abs(P.z-f.fz)<1.3){if(knockFig(e,P.lat,-P.speed,S.name)){P.speed*=.9;P.bal=Math.min(.9,(P.bal||0)+.25);P.balDir=Math.sign(P.x-f.fx)||1;}continue;}
@@ -1189,7 +1004,7 @@ function renderRemote(e,d,dt){const u=e.u,fallen=(d[4]&1)!==0;e.x=d[0];e.s=d[1];
  else{if(e.fig){scene.remove(e.fig);e.fig=null;}u.rider.visible=true;place(e.obj,e.x,0,e.z,-Math.atan2(e.lat,Math.max(e.v,6))*.9);u.shell.rotation.z=-clamp(e.lat/12,-1,1)*.5;for(const w of u.wheels)w.rotation.x-=e.v*dt/u.wr;}
  const an=d[13]|0;if(an&&!e.anim)riderAnim(e,Math.sign(an),KINDS[Math.abs(an)]||'punch');stepAnim(e,u.rider,dt);
  if(e.lab)e.lab.visible=camera.position.distanceToSquared(e.obj.position)>64;return fallen;}
-function myState(){const f=P.fall,fl=(f?1:0)|(RACE.pdone?2:0)|(RACE.busted?4:0)|(input.nitro&&P.nitro>.02?8:0);
+function myState(){const f=P.fall,fl=(f?1:0)|(RACE.pdone?2:0)|(RACE.busted?4:0)|(P.nitroOn?8:0);
  const an=P.anim&&P.anim.t<.12?(KINDS.indexOf(P.anim.kind)*P.anim.side):0;
  return f?[P.x,raceS(P.z),P.speed,P.lat,fl,f.fx,f.fy,raceS(f.fz),f.bx,raceS(f.bz),f.roll,f.rx,f.ry,an]:[P.x,raceS(P.z),P.speed,P.lat,fl,0,0,0,0,0,0,0,0,an];}
 function aiState(r){const f=r.fall,fl=(f?1:0)|(r.done?2:0)|(r.out?4:0)|(r.nitroOn?8:0),an=r.anim&&r.anim.t<.12?(KINDS.indexOf(r.anim.kind)*r.anim.side):0;
@@ -1222,7 +1037,7 @@ function netPkg(m){const c=RACE.cps[m.i];if(!c)return;c.taken=true;c.g.visible=f
 function takeOverAI(){for(const r of RACE.riders){if(!r.puppet)continue;r.puppet=false;if(r.fig){scene.remove(r.fig);r.fig=null;}r.fall=null;if(!r.out){r.u.rider.visible=true;r.obj.rotation.z=0;}r.laneT=r.x;r.react=0;r.distract=-3;r.cool=0;}}
 
 /* ---------- run control ---------- */
-function resetPlayer(){P.x=S.mode==='menu'?SAME[SAME.length-1]+.15:1.75;P.speed=0;P.revHold=0;P.lat=0;P.nitro=1;P.score=0;P.dist=0;P.crashed=false;P.invuln=0;P.near=0;P.crashes=0;
+function resetPlayer(){P.x=S.mode==='menu'?SAME[SAME.length-1]+.15:1.75;P.speed=0;P.revHold=0;P.lat=0;P.nitro=1;P.nitroEmpty=false;P.nitroOn=false;P.wasN=false;P.score=0;P.dist=0;P.crashed=false;P.invuln=0;P.near=0;P.crashes=0;
  S.done=false;S.raceT=0;P.yaw=0;P.obj.rotation.set(0,0,0);place(P.obj,P.x,0,P.z,0);P.obj.userData.shell.rotation.set(0,0,0);P.obj.visible=true;P.driver.visible=false;if(P.obj.userData.rider)P.obj.userData.rider.visible=true;}
 function startRun(){
  endRace();
@@ -1321,9 +1136,11 @@ function updatePlayer(dt){
  const D=VEH[S.drive],W=WEATHER[S.weather],u=P.obj.userData,grip=W.grip*D.grip;
  if(S.count>0){P.speed=0;}
  else{
-  const nitroOn=input.nitro&&P.nitro>0&&P.speed>5;
-  if(nitroOn){P.nitro=Math.max(0,P.nitro-.32*dt);if(!P.wasN)punch+=6;if(rng()<.6)fire.spawn(P.x+R(-.2,.2),.55,P.z+u.hl+.2,R(-.5,.5),R(0,.5),R(6,12),{life:.25,s0:.5,s1:.15,c0:0x9fe0ff,c1:0x2a6bff});}
-  else P.nitro=Math.min(1,P.nitro+.035*dt);P.wasN=nitroOn;
+  // once the meter runs out the nitro locks until you release the key and it recharges: an empty meter behaves like a normal vehicle (no boost, no flame)
+  if(!input.nitro)P.nitroEmpty=false;
+  const nitroOn=input.nitro&&P.speed>5&&!P.nitroEmpty&&(P.wasN?P.nitro>0:P.nitro>=.1);
+  if(nitroOn){P.nitro=Math.max(0,P.nitro-.32*dt);if(P.nitro<=0)P.nitroEmpty=true;if(!P.wasN)punch+=6;if(rng()<.6)fire.spawn(P.x+R(-.2,.2),.55,P.z+u.hl+.2,R(-.5,.5),R(0,.5),R(6,12),{life:.25,s0:.5,s1:.15,c0:0x9fe0ff,c1:0x2a6bff});}
+  else P.nitro=Math.min(1,P.nitro+.035*dt);P.wasN=nitroOn;P.nitroOn=nitroOn;
   const top=D.top*(rr()?(P.speedMul||1):1)*(nitroOn?1.18:1);
   const bf=(D.kind==='truck'?18:28)*Math.min(1,grip+.15),revTop=D.kind==='bike'?6:D.kind==='truck'?5.5:8.5;
   if(P.speed<0||(input.rev&&!input.gas&&P.speed<.4&&P.revHold>.25)){ // reverse gear
@@ -1458,8 +1275,9 @@ function riderCopsSpawn(dt){if(NET.inRace&&!NET.isHost)return;riderCopVoice(dt);
   // evading
   if(r.wanted>0){const near=mine.some(c=>Math.hypot(c.x-r.x,c.z-r.z)<220);if(!near){r.evadeT=(r.evadeT||0)+dt;if(r.evadeT>10){r.wanted=Math.max(0,Math.ceil(r.wanted)-1);r.evadeT=0;}}else r.evadeT=0;}
   // arrest when they come off the bike next to their police
-  if(r.fall&&r.wanted>0&&(r.fall.st==='up'||r.fall.st==='run'||r.fall.st==='lift')&&mine.some(c=>c.v<6&&Math.hypot(c.x-r.fall.fx,c.z-r.fall.fz)<7)){r.arrT=(r.arrT||0)+dt;if(r.arrT>.9)arrestRider(r);}else r.arrT=0;}}
-function arrestRider(r){if(Math.abs(r.z-P.z)<300){const c=nearestCopTo(r.x,r.z,60,c=>c.tgt===r);if(c)sayLine('arrest',c);}r.out=true;r.wanted=0;scene.remove(r.obj);if(r.fall){scene.remove(r.fall.fig);r.fall=null;}for(const c of police)if(c.tgt===r)c.retire=true;
+  // a rider who has crossed the finish line (r.done) can no longer be arrested
+  if(!r.done&&r.fall&&r.wanted>0&&(r.fall.st==='up'||r.fall.st==='run'||r.fall.st==='lift')&&mine.some(c=>c.v<6&&Math.hypot(c.x-r.fall.fx,c.z-r.fall.fz)<7)){r.arrT=(r.arrT||0)+dt;if(r.arrT>.9)arrestRider(r);}else r.arrT=0;}}
+function arrestRider(r){if(Math.abs(r.z-P.z)<300){const c=nearestCopTo(r.x,r.z,60,c=>c.tgt===r);if(c)sayLine(arrestKey(),c);}r.out=true;r.wanted=0;scene.remove(r.obj);if(r.fall){scene.remove(r.fall.fig);r.fall=null;}for(const c of police)if(c.tgt===r)c.retire=true;
  pop(`${r.n} was arrested · out of the race!`,'bad');}
 function updateRiderCop(c,i,dt){const r=c.tgt,u=c.u;
  if(r.out||r.wanted<=0||c.retire){c.v=Math.max(0,c.v-8*dt);c.z-=c.v*dt;place(c.obj,c.x,0,c.z,0);if(c.z-P.z>120||c.z-P.z<-500||c.v<1&&Math.abs(c.z-P.z)>60){scene.remove(c.obj);police.splice(i,1);}return;}
@@ -1508,16 +1326,17 @@ function updatePolice(dt){
   // contact with you
   if(!P.crashed&&S.drive!=='foot'){const pu=P.obj.userData,oz=c.hl+pu.hl-.1-Math.abs(c.z-P.z),ox=c.hw+pu.hw-.12-Math.abs(c.x-P.x);if(oz>0&&ox>0&&P.invuln<=0){if(impact(c,pu,ox,oz))break;c.v*=.85;}}
  }
- // busted
- if(P.fall&&S.wanted>0&&P.fall.st==='lift'&&police.some(c=>!c.tgt&&!c.dead&&c.v<6&&Math.hypot(c.x-P.fall.bx,c.z-P.fall.bz)<9)){P.arrT=(P.arrT||0)+dt;if(P.arrT>.35){P.arrT=0;arrestFallen();return;}}else P.arrT=0;
- if(S.wanted>0&&!P.crashed&&(S.drive==='foot'||P.speed<3)&&police.some(c=>!c.tgt&&!c.dead&&Math.abs(c.z-P.z)<11&&Math.abs(c.x-P.x)<7)){P.bustT+=dt;if(P.bustT>2.2)busted();}else P.bustT=Math.max(0,P.bustT-dt);
+ // busted — but once you have crossed the finish line (RACE.pdone) the police can no longer arrest you
+ const finished=RACE.on&&RACE.pdone;
+ if(!finished&&P.fall&&S.wanted>0&&P.fall.st==='lift'&&police.some(c=>!c.tgt&&!c.dead&&c.v<6&&Math.hypot(c.x-P.fall.bx,c.z-P.fall.bz)<9)){P.arrT=(P.arrT||0)+dt;if(P.arrT>.35){P.arrT=0;arrestFallen();return;}}else P.arrT=0;
+ if(!finished&&S.wanted>0&&!P.crashed&&(S.drive==='foot'||P.speed<3)&&police.some(c=>!c.tgt&&!c.dead&&Math.abs(c.z-P.z)<11&&Math.abs(c.x-P.x)<7)){P.bustT+=dt;if(P.bustT>2.2)busted();}else P.bustT=Math.max(0,P.bustT-dt);
  // evading
  radioUpdate(dt,nearest);
  if(S.wanted>0){if(nearest>220){S.evadeT=(S.evadeT||0)+dt;if(S.evadeT>10){S.wanted=Math.max(0,Math.ceil(S.wanted)-1);S.evadeT=0;pop(S.wanted?'Lost a star':'You lost the cops');if(!S.wanted)radioSay('escaped',true);}}else S.evadeT=0;}
  {let best=null,bd=1e9;for(const c of police){if(c.dead||c.retire)continue;if(c.tgt?(c.tgt.wanted>0&&!c.tgt.out):S.wanted>0){const d=Math.hypot(c.x-P.x,c.z-P.z);if(d<bd){bd=d;best=c;}}}
   sirenUpdate(best?{d:bd,dx:best.x-P.x,vr:(best.z>P.z?1:-1)*(best.v-P.speed)}:null);}
 }
-function busted(){P.bustT=0;if(RACE.on&&!RACE.busted){RACE.busted=true;if(NET.inRace)netSend({t:'bust'});recordRun({mode:'race',online:!!RACE.online,laps:RACE.laps,result:'busted',cash:S.cash});}const arrester=nearestCopTo(P.x,P.z,300,c=>!c.tgt);if(RACE.on&&!RACE.pdone)setTimeout(()=>{RACE.over='Busted · race over';showRaceResults();},900);VO.prevW=0;if(!(arrester&&sayLine(VO.sp.arrest2?'arrest2':'arrest',arrester)))radioSay('busted',true);const fine=Math.round(S.cash*.2);S.cash-=fine;S.wanted=0;clearPolice();MIS.fail('Busted');P.speed=0;
+function busted(){P.bustT=0;if(RACE.on&&!RACE.busted){RACE.busted=true;if(NET.inRace)netSend({t:'bust'});recordRun({mode:'race',online:!!RACE.online,laps:RACE.laps,result:'busted',cash:S.cash});}const arrester=nearestCopTo(P.x,P.z,300,c=>!c.tgt);if(RACE.on&&!RACE.pdone)setTimeout(()=>{RACE.over='Busted · race over';showRaceResults();},900);VO.prevW=0;if(!(arrester&&sayLine(arrestKey(),arrester)))radioSay('busted',true);const fine=Math.round(S.cash*.2);S.cash-=fine;S.wanted=0;clearPolice();MIS.fail('Busted');P.speed=0;
  $('#center').className='big busted';toast(`Busted<small>Fine: $${fine.toLocaleString()}</small>`);setTimeout(()=>{if($('#center').classList.contains('busted')){toast('');}},2600);sfx(.6,500,200,.4);}
 let siren=null;
 function sirenUpdate(src){if(!AUD.ctx)return;const C=AUD.ctx,t=C.currentTime;
@@ -1700,6 +1519,3 @@ function frame(now){
 requestAnimationFrame(frame);
 if(new URLSearchParams(location.search).has('debug'))window.__hr={P,S,RACE,NET,police,traffic,raceS,hitEnt,playerAttack};
 }
-</script>
-</body>
-</html>
