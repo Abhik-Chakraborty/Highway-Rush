@@ -1,0 +1,4 @@
+.git
+server/out
+*.jar
+tools/__pycache__

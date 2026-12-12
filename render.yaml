@@ -1,0 +1,14 @@
+# Render Blueprint: New > Blueprint, point it at this repository.
+services:
+  - type: web
+    name: highway-rush
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Leave unset to use Render's own address (RENDER_EXTERNAL_URL).
+      # Set it if you later add a custom domain, e.g. https://www.yourgame.com
+      - key: SITE_URL
+        sync: false

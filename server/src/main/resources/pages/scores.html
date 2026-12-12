@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My scores and race history – Highway Rush</title>
+<meta name="description" content="Your Highway Rush best scores, wins and recent races, saved in this browser on this device.">
+<meta name="robots" content="noindex,follow">
+<link rel="canonical" href="{{CANONICAL}}">
+<meta name="theme-color" content="#0a0c10">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Highway Rush">
+<meta property="og:title" content="My scores and race history – Highway Rush">
+<meta property="og:description" content="Your Highway Rush best scores, wins and recent races, saved in this browser on this device.">
+<meta property="og:url" content="{{CANONICAL}}">
+<meta property="og:image" content="{{SITE_URL}}/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="My scores and race history – Highway Rush">
+<meta name="twitter:description" content="Your Highway Rush best scores, wins and recent races, saved in this browser on this device.">
+<meta name="twitter:image" content="{{SITE_URL}}/og-image.png">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "WebSite", "name": "Highway Rush", "url": "{{SITE_URL}}/"}, {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "{{SITE_URL}}/"}, {"@type": "ListItem", "position": 2, "name": "My scores", "item": "{{SITE_URL}}/scores"}]}]</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+ <a class="logo" href="/" aria-label="Highway Rush home"><img src="/favicon.svg" alt="" width="30" height="30">Highway <span>Rush</span></a>
+ <nav class="nav" aria-label="Main"><a href="/">Home</a><a href="/play" class=cta>Play now</a><a href="/multiplayer">Multiplayer</a><a href="/how-to-play">How to play</a><a href="/scores" aria-current=page>My scores</a></nav>
+</div></header>
+<main id="main" class="wrap">
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span aria-current="page">My scores</span></li></ol></nav>
+<h1>My <span>scores</span></h1>
+<p class="lead">Your results are saved in this browser on this device. They are not uploaded anywhere. Clearing your browser data removes them.</p>
+<div id="who" class="mut"></div>
+<div class="stats" id="stats"></div>
+<h2>Recent runs</h2>
+<div id="hist"></div>
+<div class="btns"><a class="btn pri" href="/play">Play again</a><button class="btn" id="clear" type="button">Clear my history</button></div>
+</main>
+<footer class="foot"><div class="wrap">
+ <div><b style="color:var(--ink)">Highway Rush</b><br>A free 3D bike racing and police chase game that runs in your browser.<br>© {{YEAR}} Highway Rush</div>
+ <nav aria-label="Footer">
+  <a href="/">Home</a><a href="/play">Play</a><a href="/multiplayer">Multiplayer</a><a href="/how-to-play">How to play</a><a href="/scores">My scores</a><a href="/sitemap.xml">Sitemap</a><a href="/llms.txt">llms.txt</a>
+ </nav>
+</div></footer>
+<script>
+(function(){
+ const KEY='hr-profile-v1';let p=null;try{p=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+ const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const t=v=>v?Math.floor(v/60)+':'+(v%60).toFixed(1).padStart(4,'0'):'–';
+ const st=document.getElementById('stats'),h=document.getElementById('hist');
+ if(!p){st.innerHTML='';h.innerHTML='<div class="empty">No runs yet. <a href="/play">Play a race</a> and your results will appear here.</div>';document.getElementById('clear').hidden=true;return;}
+ document.getElementById('who').textContent='Player: '+(p.name||'Player 1')+' · playing since '+new Date(p.created).toLocaleDateString();
+ const card=(v,l)=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`;
+ st.innerHTML=card((p.highwayBest||0).toLocaleString(),'Best highway score')+card(p.races||0,'Races')+card(p.wins||0,'Wins')+card(p.podiums||0,'Podiums')+card(t(p.bestTimes&&p.bestTimes['3']),'Best 3-lap time')+card(t(p.bestTimes&&p.bestTimes['5']),'Best 5-lap time')+card('$'+(p.totalCash||0).toLocaleString(),'Cash earned');
+ const rows=(p.history||[]).map(e=>{const d=new Date(e.date).toLocaleString();
+  const res=e.mode==='race'?(e.result==='busted'?'Busted':(e.place+' of '+e.of+' · '+t(e.time))):('Score '+(e.score||0).toLocaleString()+' · '+(e.dist||0)+' km');
+  return `<tr><td>${esc(d)}</td><td>${e.mode==='race'?(e.online?'Online race':'Road race')+' · '+e.laps+' laps':'Highway'}</td><td>${esc(e.map)}</td><td>${esc(res)}</td><td>$${(e.cash||0).toLocaleString()}</td></tr>`;}).join('');
+ h.innerHTML=rows?`<div class="card" style="overflow-x:auto"><table><tr><th>When</th><th>Mode</th><th>Map</th><th>Result</th><th>Cash</th></tr>${rows}</table></div>`:'<div class="empty">No runs yet.</div>';
+ document.getElementById('clear').onclick=()=>{if(confirm('Delete your saved scores and history on this device?')){localStorage.removeItem(KEY);location.reload();}};
+})();
+</script>
+</body>
+</html>
