@@ -1044,14 +1044,24 @@ function clearPeers(){for(const id of [...NET.peers.keys()])removePeer(id);}
 function netSnap(m){const now=performance.now();
  for(const row of m.p||[]){const id=row[0];if(id===NET.id)continue;let p=NET.peers.get(id);if(!p&&NET.inRace&&RACE.on)p=makePeer(id,row[1],RACE.z0-row[2]);if(!p)continue;p.buf.push({t:now,d:row.slice(1)});if(p.buf.length>24)p.buf.shift();}
  if(m.ai&&!NET.isHost&&RACE.on)for(let i=0;i<m.ai.length&&i<RACE.riders.length;i++){const r=RACE.riders[i];if(!r.puppet)continue;r.buf=r.buf||[];r.buf.push({t:now,d:m.ai[i]});if(r.buf.length>24)r.buf.shift();}}
-function sample(buf){if(!buf||!buf.length)return null;const rt=performance.now()-110;let a=buf[0],b=null;
+/* render peers NET_INTERP ms in the past so there is always a future sample to interpolate toward;
+   this cushion must exceed the server's 50 ms broadcast tick plus internet jitter (esp. on a free host).
+   when a packet is late (the newest sample is already older than render time), dead-reckon forward along
+   the track at the last known speed for up to NET_EXTRAP ms instead of freezing then snapping. */
+const NET_INTERP=150,NET_EXTRAP=250;
+function sample(buf){if(!buf||!buf.length)return null;const rt=performance.now()-NET_INTERP;const last=buf[buf.length-1];
+ if(rt>=last.t){const ahead=Math.min(rt-last.t,NET_EXTRAP)/1000,d=last.d.slice();d[1]=d[1]+d[2]*ahead;return d;}
+ let a=buf[0],b=null;
  for(let k=buf.length-1;k>=0;k--){if(buf[k].t<=rt){a=buf[k];b=buf[k+1]||null;break;}}
  if(!b)return a.d;const u=clamp((rt-a.t)/Math.max(1,b.t-a.t),0,1),d=a.d.slice();for(const k of [0,1,2,3])d[k]=a.d[k]+(b.d[k]-a.d[k])*u;return d;}
 /* d = [x, s, v, lat, flags, fx, fy, fs, bx, bs, roll, rx, ry, anim] ; flags 1 fallen 2 finished 4 busted/out 8 nitro */
 function renderRemote(e,d,dt){const u=e.u,fallen=(d[4]&1)!==0;e.x=d[0];e.s=d[1];e.z=RACE.z0-d[1];e.v=d[2];e.lat=d[3];
  if(fallen){if(!e.fig){e.fig=buildRider(e.c);e.fig.scale.setScalar(1.15);scene.add(e.fig);}u.rider.visible=false;e.bx=d[8];e.bz=RACE.z0-d[9];
   place(e.obj,d[8],0,RACE.z0-d[9],.4*Math.sign(d[10]||1),0);e.obj.rotation.z=d[10];place(e.fig,d[5],d[6]+.66,RACE.z0-d[7],d[12],d[11]);}
- else{if(e.fig){scene.remove(e.fig);e.fig=null;}u.rider.visible=true;place(e.obj,e.x,0,e.z,-Math.atan2(e.lat,Math.max(e.v,6))*.9);u.shell.rotation.z=-clamp(e.lat/12,-1,1)*.5;for(const w of u.wheels)w.rotation.x-=e.v*dt/u.wr;}
+ else{if(e.fig){scene.remove(e.fig);e.fig=null;}u.rider.visible=true;
+  // smooth the drawn position across sample boundaries / dead-reckoning hand-offs; snap on a big correction so it never rubber-bands
+  if(e.dx===undefined||Math.abs(e.x-e.dx)>8||Math.abs(e.z-e.dz)>8){e.dx=e.x;e.dz=e.z;}else{e.dx=damp(e.dx,e.x,18,dt);e.dz=damp(e.dz,e.z,18,dt);}
+  place(e.obj,e.dx,0,e.dz,-Math.atan2(e.lat,Math.max(e.v,6))*.9);u.shell.rotation.z=-clamp(e.lat/12,-1,1)*.5;for(const w of u.wheels)w.rotation.x-=e.v*dt/u.wr;}
  const an=d[13]|0;if(an&&!e.anim)riderAnim(e,Math.sign(an),KINDS[Math.abs(an)]||'punch');stepAnim(e,u.rider,dt);
  if(e.lab)e.lab.visible=camera.position.distanceToSquared(e.obj.position)>64;return fallen;}
 function myState(){const f=P.fall,fl=(f?1:0)|(RACE.pdone?2:0)|(RACE.busted?4:0)|(P.nitroOn?8:0);

@@ -3717,10 +3717,21 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                     r.buf.shift();
             }
     }
+    /* render peers NET_INTERP ms in the past so there is always a future sample to interpolate toward;
+       this cushion must exceed the server's 50 ms broadcast tick plus internet jitter (esp. on a free host).
+       when a packet is late (the newest sample is already older than render time), dead-reckon forward along
+       the track at the last known speed for up to NET_EXTRAP ms instead of freezing then snapping. */
+    const NET_INTERP = 150, NET_EXTRAP = 250;
     function sample(buf) {
         if (!buf || !buf.length)
             return null;
-        const rt = performance.now() - 110;
+        const rt = performance.now() - NET_INTERP;
+        const last = buf[buf.length - 1];
+        if (rt >= last.t) {
+            const ahead = Math.min(rt - last.t, NET_EXTRAP) / 1000, d = last.d.slice();
+            d[1] = d[1] + d[2] * ahead;
+            return d;
+        }
         let a = buf[0], b = null;
         for (let k = buf.length - 1; k >= 0; k--) {
             if (buf[k].t <= rt) {
@@ -3763,7 +3774,16 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                 e.fig = null;
             }
             u.rider.visible = true;
-            place(e.obj, e.x, 0, e.z, -Math.atan2(e.lat, Math.max(e.v, 6)) * .9);
+            // smooth the drawn position across sample boundaries / dead-reckoning hand-offs; snap on a big correction so it never rubber-bands
+            if (e.dx === undefined || Math.abs(e.x - e.dx) > 8 || Math.abs(e.z - e.dz) > 8) {
+                e.dx = e.x;
+                e.dz = e.z;
+            }
+            else {
+                e.dx = damp(e.dx, e.x, 18, dt);
+                e.dz = damp(e.dz, e.z, 18, dt);
+            }
+            place(e.obj, e.dx, 0, e.dz, -Math.atan2(e.lat, Math.max(e.v, 6)) * .9);
             u.shell.rotation.z = -clamp(e.lat / 12, -1, 1) * .5;
             for (const w of u.wheels)
                 w.rotation.x -= e.v * dt / u.wr;
