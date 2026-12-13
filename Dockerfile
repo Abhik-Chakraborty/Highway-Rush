@@ -1,5 +1,6 @@
 # ---- build: compile the TypeScript (client, server and site pages) with Node ----
-FROM node:22-slim AS build
+# Node version is pinned here (this is what controls it for a Docker deploy, not any blueprint env var).
+FROM node:22.13.0-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -9,7 +10,7 @@ COPY tools ./tools
 RUN npm run build
 
 # ---- run: Node with only the compiled server + resources (no node_modules: zero runtime deps) ----
-FROM node:22-slim
+FROM node:22.13.0-slim
 WORKDIR /app
 COPY --from=build /app/server/dist ./server/dist
 COPY --from=build /app/server/resources ./server/resources
