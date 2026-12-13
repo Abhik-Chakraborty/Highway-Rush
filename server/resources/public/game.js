@@ -192,6 +192,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     const rimMat = new THREE.MeshStandardMaterial({ color: 0x9aa1aa, metalness: .85, roughness: .3 });
     const glowW = new THREE.SpriteMaterial({ map: softTex, color: 0xfff1cc, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, opacity: 0 });
     const glowR = new THREE.SpriteMaterial({ map: softTex, color: 0xff2a1a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, opacity: 0 });
+    // police beacon halos — additive, fog-disabled so they stay visible from far away day or night; opacity is flashed red/blue each frame in updatePolice
+    const beaconR = new THREE.SpriteMaterial({ map: softTex, color: 0xff2525, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, opacity: 0 });
+    const beaconB = new THREE.SpriteMaterial({ map: softTex, color: 0x3a7bff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, opacity: 0 });
     const wheelGeo = cyl(1, 1, 1, 18);
     wheelGeo.rotateZ(Math.PI / 2);
     function box(w, h, l, m, x = 0, y = 0, z = 0) { const g = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); g.position.set(x, y, z); g.castShadow = true; g.receiveShadow = true; return g; }
@@ -496,6 +499,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         const y = VEH.police.ride + VEH.police.h + VEH.police.ch + .13;
         u.shell.add(box(.55, .14, .3, red, -.32, y, .35), box(.55, .14, .3, blue, .32, y, .35));
         u.bar = [red, blue];
+        const gr = new THREE.Sprite(beaconR), gb = new THREE.Sprite(beaconB);
+        gr.position.set(-.32, y + .2, .35);
+        gb.position.set(.32, y + .2, .35);
+        gr.scale.setScalar(2.4);
+        gb.scale.setScalar(2.4);
+        u.shell.add(gr, gb);
+        u.barGlow = [gr, gb];
         return g;
     }
     function buildPoliceBike() {
@@ -510,6 +520,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         baton.visible = false;
         u.baton = baton;
         u.bar = [red, blue];
+        const gr = new THREE.Sprite(beaconR), gb = new THREE.Sprite(beaconB);
+        gr.position.set(-.13, 1.42, .0);
+        gb.position.set(.13, 1.42, .0);
+        gr.scale.setScalar(1.3);
+        gb.scale.setScalar(1.3);
+        u.shell.add(gr, gb);
+        u.barGlow = [gr, gb];
         return g;
     }
     function buildVehicle(key, color) {
@@ -609,6 +626,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: 0xffc27a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
     const lampParts = [[cyl(.12, .17, 9.4, 6).translate(0, 4.7, 0), darkMat], [new THREE.BoxGeometry(3.7, .12, .12).translate(-1.8, 9.3, 0), darkMat], [new THREE.BoxGeometry(1, .2, .42).translate(-3.45, 9.2, 0), lampMat]];
     const poolGeo = new THREE.PlaneGeometry(10, 15).rotateX(-Math.PI / 2);
+    // a faked headlight beam cast on the road ahead of non-player vehicles at night (the player uses a real spotlight); opacity is driven by the time of day
+    const vpoolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: 0xffe3b0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    function addHeadPool(g, u) { const p = new THREE.Mesh(poolGeo, vpoolMat); p.position.set(0, .04, -u.hl - 5.5); p.scale.set(clamp(u.hw * 1.15, .42, 1.25), 1, 1); p.renderOrder = 1; g.add(p); }
     const facade = canvasTex(128, 256, (g, w, h) => { g.fillStyle = '#8c9097'; g.fillRect(0, 0, w, h); for (let y = 6; y < h; y += 16)
         for (let x = 6; x < w; x += 16) {
             g.fillStyle = Math.random() < .5 ? '#3a4452' : '#5d6b7c';
@@ -616,9 +636,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         } }, [2, 4]);
     const litWin = canvasTex(128, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); for (let y = 6; y < h; y += 16)
         for (let x = 6; x < w; x += 16) {
-            if (Math.random() < .38) {
-                g.fillStyle = Math.random() < .7 ? '#ffd08a' : '#bfe0ff';
-                g.fillRect(x, y, 10, 11);
+            if (Math.random() < .55) {
+                g.fillStyle = Math.random() < .68 ? '#fff0cf' : '#dcefff';
+                g.fillRect(x - 1, y - 1, 12, 13);
             }
         } }, [2, 4]);
     const buildingMat = new THREE.MeshStandardMaterial({ map: facade, emissiveMap: litWin, emissive: 0xffffff, emissiveIntensity: 0, roughness: .75 });
@@ -1322,7 +1342,73 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             bp.connect(ng);
             ng.connect(master);
             ns.start();
-            AUD = { ...AUD, ctx: C, master, lp, eg, o1, o2, ng, nb };
+            // a pool of positioned engine voices, re-assigned each frame to the nearest other vehicles (traffic, police, AI riders, online peers) for proximity engine ambience
+            const engines = [];
+            for (let i = 0; i < 10; i++) {
+                const e1 = C.createOscillator();
+                e1.type = 'sawtooth';
+                e1.detune.value = R(-14, 14);
+                const e2 = C.createOscillator();
+                e2.type = 'square';
+                e2.detune.value = R(-10, 10);
+                const sub = C.createGain();
+                sub.gain.value = .45;
+                const lpf = C.createBiquadFilter();
+                lpf.type = 'lowpass';
+                lpf.frequency.value = 600;
+                lpf.Q.value = 1.1;
+                const vg = C.createGain();
+                vg.gain.value = 0;
+                const pan = C.createStereoPanner ? C.createStereoPanner() : C.createGain();
+                e1.connect(lpf);
+                e2.connect(sub);
+                sub.connect(lpf);
+                lpf.connect(vg);
+                vg.connect(pan);
+                pan.connect(master);
+                e1.start();
+                e2.start();
+                engines.push({ o1: e1, o2: e2, lpf, vg, pan });
+            }
+            // a pool of siren voices, re-assigned each frame to the nearest active police cars (chasing YOU or chasing other riders) so every nearby cop wails with its own proximity-positioned siren; all share one reverb send
+            const srev = C.createConvolver(), slen = Math.floor(C.sampleRate * 1.4), sir = C.createBuffer(2, slen, C.sampleRate);
+            for (let ch = 0; ch < 2; ch++) {
+                const dd = sir.getChannelData(ch);
+                for (let n = 0; n < slen; n++)
+                    dd[n] = (Math.random() * 2 - 1) * Math.exp(-n / C.sampleRate * 3);
+            }
+            srev.buffer = sir;
+            const swet = C.createGain();
+            swet.gain.value = .18;
+            srev.connect(swet);
+            swet.connect(master);
+            const sirens = [];
+            for (let i = 0; i < 5; i++) {
+                const o = C.createOscillator();
+                o.type = 'square';
+                o.frequency.value = 900;
+                const l = C.createOscillator();
+                l.frequency.value = 1.55 + i * .03;
+                const lg = C.createGain();
+                lg.gain.value = 280;
+                l.connect(lg);
+                lg.connect(o.frequency);
+                const f = C.createBiquadFilter();
+                f.type = 'lowpass';
+                f.frequency.value = 2200;
+                const g = C.createGain();
+                g.gain.value = 0;
+                const pan = C.createStereoPanner ? C.createStereoPanner() : C.createGain();
+                o.connect(f);
+                f.connect(g);
+                g.connect(pan);
+                pan.connect(master);
+                g.connect(srev);
+                o.start();
+                l.start();
+                sirens.push({ o, l, f, g, pan });
+            }
+            AUD = { ...AUD, ctx: C, master, lp, eg, o1, o2, ng, nb, engines, sirens };
             loadVO();
         }
         catch (e) { }
@@ -1345,6 +1431,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     VO.npcN = 0;
     VO.npcT = 0;
     VO.lastNpc = -1;
+    const HITME_VO = ['vo/player-hit1.wav', 'vo/player-hit2.wav', 'vo/player-hit3.wav', 'vo/player-hit4.wav'];
+    VO.hitme = [];
+    VO.hitmeN = 0;
+    VO.hitmeT = 0;
+    VO.lastHitme = -1;
     async function loadVO() {
         if (VO.loading)
             return;
@@ -1356,7 +1447,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                 return await C.decodeAudioData(await r.arrayBuffer());
         }
         catch (e) { } return null; };
-        await Promise.all([...VO_IDS.map(async (i) => { VO.buf[i] = await get(`vo/line${i}.mp3`); }), ...VO_BIKE_IDS.map(async (i) => { VO.bike[i] = await get(`vo/bike${i}.mp3`); }), ...['cooked', 'cooked2', 'arrest', 'arrest2'].map(async (k) => { VO.sp[k] = await get(`vo/${k}.mp3`); }), get('vo/arrest3.m4a').then(b => { VO.sp.arrest3 = b; }), ...FALL_SFX.map(async (u, i) => { VO.fall[i] = await get(u); }), ...NPC_VO.map(async (u, i) => { VO.hitnpc[i] = await get(u); })]);
+        await Promise.all([...VO_IDS.map(async (i) => { VO.buf[i] = await get(`vo/line${i}.mp3`); }), ...VO_BIKE_IDS.map(async (i) => { VO.bike[i] = await get(`vo/bike${i}.mp3`); }), ...['cooked', 'cooked2', 'arrest', 'arrest2'].map(async (k) => { VO.sp[k] = await get(`vo/${k}.mp3`); }), get('vo/arrest3.m4a').then(b => { VO.sp.arrest3 = b; }), get('vo/cop-ram.mp3').then(b => { VO.sp.ram = b; }), get('vo/cop-wrecked.mp3').then(b => { VO.sp.wreck = b; }), ...FALL_SFX.map(async (u, i) => { VO.fall[i] = await get(u); }), ...NPC_VO.map(async (u, i) => { VO.hitnpc[i] = await get(u); }), ...HITME_VO.map(async (u, i) => { VO.hitme[i] = await get(u); })]);
     }
     VO.screams = [];
     function screamLevels(sc, now) {
@@ -1433,6 +1524,38 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         pn.connect(AUD.master);
         s.start(t + .02);
         s.onended = () => { VO.npcN = Math.max(0, VO.npcN - 1); VO.screams = VO.screams.filter(o => o !== sc); };
+    }
+    // the player's own voice when they get run over while getting back on their bike (fall-recovery: getting up / running back / lifting) — first-person, full volume, own cooldown, avoids repeating the last line
+    function playerHitVO() {
+        const C = AUD.ctx;
+        if (!C || !AUD.on || S.mode !== 'play')
+            return;
+        const bufs = VO.hitme.filter(Boolean);
+        if (!bufs.length)
+            return;
+        const t = C.currentTime;
+        if (VO.hitmeN >= 1 || t < VO.hitmeT)
+            return;
+        VO.hitmeT = t + .8;
+        VO.hitmeN++;
+        let bi = Math.floor(rng() * bufs.length);
+        if (bufs.length > 1 && bi === VO.lastHitme)
+            bi = (bi + 1) % bufs.length;
+        VO.lastHitme = bi;
+        const s = C.createBufferSource();
+        s.buffer = bufs[bi];
+        s.playbackRate.value = R(.98, 1.03);
+        const g = C.createGain(), f = C.createBiquadFilter(), pn = C.createStereoPanner ? C.createStereoPanner() : C.createGain();
+        f.type = 'lowpass';
+        const sc = { g, f, pn, pos: () => ({ x: P.x, z: P.z }) };
+        screamLevels(sc, true);
+        VO.screams.push(sc);
+        s.connect(f);
+        f.connect(g);
+        g.connect(pn);
+        pn.connect(AUD.master);
+        s.start(t + .02);
+        s.onended = () => { VO.hitmeN = Math.max(0, VO.hitmeN - 1); VO.screams = VO.screams.filter(o => o !== sc); };
     }
     // loudspeaker on the police car: horn-band EQ + overdrive + horn resonance, then distance (level, air absorption, echo, delay, stereo side)
     function megaChain() {
@@ -1599,6 +1722,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     function arrestKey() { const ks = ['arrest', 'arrest2', 'arrest3'].filter(k => VO.sp[k]); if (!ks.length)
         return 'arrest'; let k = pick(ks); if (ks.length > 1 && k === VO.lastArr)
         k = pick(ks.filter(x => x !== VO.lastArr)); VO.lastArr = k; return k; }
+    // cop shouts over the loudspeaker when a police vehicle rams a civilian car — plays through the police voice chain (so it is proximity-aware), once every few seconds and only when near the player
+    function copRamVO(c) { if (!AUD.ctx || !AUD.on || S.mode !== 'play' || !VO.sp.ram)
+        return; const t = AUD.ctx.currentTime; if (t < (VO.ramT || 0) || Math.abs(c.z - P.z) > 320)
+        return; VO.ramT = t + 4; sayLine('ram', c); }
+    // cop car getting wrecked (the "Cop car wrecked" moment) — its own clip over the loudspeaker, proximity-aware, on a separate cooldown from the ram line so the two never collide
+    function copWreckedVO(c) { if (!AUD.ctx || !AUD.on || S.mode !== 'play' || !VO.sp.wreck)
+        return; const t = AUD.ctx.currentTime; if (t < (VO.wreckT || 0) || Math.abs(c.z - P.z) > 320)
+        return; VO.wreckT = t + 4; sayLine('wreck', c); }
     function nearestCopTo(x, z, max, pred) { let b = null, bd = max; for (const c of police) {
         if (c.dead || c.retire || !pred(c))
             continue;
@@ -1669,6 +1800,65 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         AUD.lp.frequency.setTargetAtTime(400 + rpm * 900 + (input.gas ? 500 : 0), t, .08);
         AUD.eg.gain.setTargetAtTime(live ? (input.gas ? .16 : .09) : 0, t, .1);
         AUD.ng.gain.setTargetAtTime(live ? Math.min(.22, fr * .25) : 0, t, .2);
+    }
+    // per-kind engine character: m=pitch multiplier, top=approx top speed for revs, vol=max near-volume
+    const ENGMUL = { bike: { m: 1.7, top: 55, vol: .045 }, car: { m: 1, top: 44, vol: .05 }, heavy: { m: .58, top: 34, vol: .07 }, auto: { m: 2.2, top: 18, vol: .042 } };
+    function engKind(type) { return type === 'moto' ? 'bike' : type === 'auto' ? 'auto' : (type === 'bus' || type === 'truck') ? 'heavy' : 'car'; }
+    // engine ambience for every OTHER vehicle near the player — distance sets volume & tone, lateral offset sets stereo pan
+    function enginesUpdate() {
+        const C = AUD.ctx, pool = AUD.engines;
+        if (!C || !pool)
+            return;
+        const t = C.currentTime, MAX = 150;
+        const live = AUD.on && S.mode === 'play';
+        if (!live) {
+            for (const v of pool)
+                v.vg.gain.setTargetAtTime(0, t, .12);
+            return;
+        }
+        const px = P.x, pz = (P.crashed && P.fall) ? P.fall.fz : P.z, cand = [];
+        const add = (x, z, v, kind) => { const dx = x - px, d = Math.hypot(dx, z - pz); if (d < MAX)
+            cand.push({ x, z, v: Math.abs(v || 0), kind, d, dx }); };
+        for (const o of traffic) {
+            if (o.dead || o.parked)
+                continue;
+            add(o.x, o.z, o.v, engKind(o.type));
+        }
+        for (const c of police) {
+            if (c.dead)
+                continue;
+            add(c.x, c.z, c.v, c.hw < .5 ? 'bike' : 'car');
+        }
+        if (RACE.riders)
+            for (const r of RACE.riders) {
+                if (r.out || r.fall)
+                    continue;
+                add(r.x, r.z, r.v, 'bike');
+            }
+        if (NET.peers)
+            for (const p of NET.peers.values()) {
+                if (p.out || p.fallen)
+                    continue;
+                add(p.x, p.z, p.v, 'bike');
+            }
+        cand.sort((a, b) => a.d - b.d);
+        for (let i = 0; i < pool.length; i++) {
+            const v = pool[i], c = cand[i];
+            if (!c) {
+                v.vg.gain.setTargetAtTime(0, t, .14);
+                continue;
+            }
+            const km = ENGMUL[c.kind] || ENGMUL.car, fr = clamp(c.v / km.top, 0, 1.25), f = (46 + fr * 130) * km.m;
+            v.o1.frequency.setTargetAtTime(f, t, .06);
+            v.o2.frequency.setTargetAtTime(f * .5, t, .06);
+            const g = km.vol * (1 / (1 + Math.pow(c.d / 16, 1.8))) * (c.v < 2 ? .6 : 1);
+            v.vg.gain.setTargetAtTime(Math.min(km.vol, g), t, .09);
+            v.lpf.frequency.setTargetAtTime(280 + (1 - c.d / MAX) * 1500 + fr * 500, t, .1);
+            if (v.pan.pan)
+                v.pan.pan.setTargetAtTime(clamp(c.dx / 9, -1, 1), t, .1);
+            else
+                v.pan.gain && v.pan.gain.setTargetAtTime(1, t, .1);
+        }
     }
     /* ---------- input ---------- */
     const keys = {}, input = { steer: 0, gas: false, brake: false, rev: false, nitro: false }, touchK = {};
@@ -1836,6 +2026,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             const u = obj.userData;
             equipTraffic(obj);
             addGlows(obj, u.hw, u.hl, u.lightY);
+            addHeadPool(obj, u);
             scene.add(obj);
             traffic.push({ type, p: TT[type], obj, u, hw: u.hw, hl: u.hl, x: 0, lane: 0, z: 0, v: 0, want: 0, dir: -1, dead: false, spin: 0, prev: 0, lc: null, lcTo: null, blinkT: 0, cool: 0, honk: 0, acc: 0, yaw: 0 });
         }
@@ -2201,7 +2392,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             g.fillStyle = Math.random() < .25 ? '#f3d488' : '#33404f';
             g.fillRect(x, y, 14, 14);
         } g.fillStyle = '#5b4a3a'; g.fillRect(w / 2 - 12, h - 26, 24, 26); });
-    const facadeMat = new THREE.MeshStandardMaterial({ map: facadeTex, roughness: .85 });
+    // emissive window layer for the roadside town buildings (all maps), aligned to facadeTex's window grid so they light up at night
+    const litFacade = canvasTex(128, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); for (let y = 10; y < h - 16; y += 22)
+        for (let x = 8; x < w - 8; x += 24) {
+            if (Math.random() < .5) {
+                g.fillStyle = Math.random() < .7 ? '#fff0cf' : '#dcefff';
+                g.fillRect(x - 1, y - 1, 16, 16);
+            }
+        } });
+    const facadeMat = new THREE.MeshStandardMaterial({ map: facadeTex, emissiveMap: litFacade, emissive: 0xffffff, emissiveIntensity: 0, roughness: .85 });
     const bldGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0);
     bldGeo.userData.keep = true;
     function townBuildings(g, s0) {
@@ -2494,6 +2693,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         }
     }
     /* AI riders */
+    // gentler launch: acceleration is softened through the low end (vr = speed/top) so a vehicle builds speed progressively instead of snapping toward top speed
+    function launchF(vr) { return clamp(.3 + vr * 2.2, 0, 1); }
     function makeRider(i, x, z) {
         const [n, c] = RIVALS[i], obj = buildBike(c), u = obj.userData;
         u.rider.traverse(o => { if (o.isMesh && o.material.color && o.material.color.getHex() === 0x1d2a44)
@@ -2502,6 +2703,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         lab.position.y = 2.6;
         lab.scale.set(3.2, .8, 1);
         obj.add(lab);
+        addGlows(obj, u.hw, u.hl, u.lightY);
+        addHeadPool(obj, u);
         scene.add(obj);
         return { lab, n, c, obj, u, x, z, v: 0, lat: 0, laneT: x, skill: R(.6, .92), top: VEH.bike.top, acc: VEH.bike.accel, speedMul: 1, wanted: 0, out: false, lap: 0, nitro: 1, nitroOn: false, greed: R(.2, 1), distract: 0, react: 0, fall: null, done: false, time: 0, cool: 0, aggr: R(.35, 1), bal: 0, balDir: 1, atkCD: R(2, 4), boostT: 0 };
     }
@@ -2633,7 +2836,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         if (want < r.v - .5)
             r.v = damp(r.v, want, 2.4, dt);
         else
-            r.v = Math.max(0, Math.min(want, r.v + r.acc * (r.nitroOn ? 1.7 : 1) * (1 - (r.v / rtop) ** 2) * dt - (.35 + r.v * .006) * dt));
+            r.v = Math.max(0, Math.min(want, r.v + r.acc * (r.nitroOn ? 1.7 : 1) * launchF(r.v / rtop) * (1 - (r.v / rtop) ** 2) * dt - (.35 + r.v * .006) * dt));
         const px = r.x, steer = r.distract > 0 ? .25 : 1;
         r.x = clamp(r.x + clamp(r.laneT - r.x, -8 * dt * steer, 8 * dt * steer), -(H - .35), H - .35);
         r.lat = (r.x - px) / Math.max(dt, 1e-4);
@@ -2814,7 +3017,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         sparks(f.fx, .6, f.fz, 6);
         if (e === P) {
             trauma = Math.min(1, trauma + .5);
-            bikerHitVO(f.fx, f.fz, true);
+            playerHitVO();
             pop(`${byName} ran you over!`, 'bad');
         }
         else if (Math.abs(f.fz - P.z) < 150)
@@ -3475,6 +3678,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         lab.position.y = 2.6;
         lab.scale.set(3.2, .8, 1);
         obj.add(lab);
+        addGlows(obj, u.hw, u.hl, u.lightY);
+        addHeadPool(obj, u);
         scene.add(obj);
         place(obj, x, 0, z, 0);
         const p = { peer: true, id, n: info.name, c: info.color, obj, u, lab, x, z, s: raceS(z), v: 0, lat: 0, buf: [], done: false, time: 0, out: false, fallen: false, fig: null, anim: null, roCD: 0, bx: x, bz: z };
@@ -4008,6 +4213,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                 t.spin = R(-1.5, 1.5);
                 t.obj.rotation.z = dir * 1.35;
                 t.u.bar.forEach(m => m.emissiveIntensity = 0);
+                t.u.barGlow && t.u.barGlow.forEach(s => s.visible = false);
                 pop('Cop knocked off his bike!');
             }
         }
@@ -4162,7 +4368,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             }
             else {
                 if (input.gas)
-                    P.speed += D.accel * (nitroOn ? 1.7 : 1) * (1 - (P.speed / top) ** 2) * dt;
+                    P.speed += D.accel * (nitroOn ? 1.7 : 1) * launchF(P.speed / top) * (1 - (P.speed / top) ** 2) * dt;
                 else if (nitroOn)
                     P.speed += D.accel * .8 * dt;
                 P.drifting = keys.Space && P.speed > 15 && Math.abs(input.steer) > .2;
@@ -4360,6 +4566,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         if (!u.tail) {
             equipTraffic(old);
             addGlows(old, u.hw, u.hl, u.lightY);
+            addHeadPool(old, u);
         }
         const type = vehToT(S.drive), lane = LANES.reduce((a, b) => Math.abs(b - P.x) < Math.abs(a - P.x) ? b : a);
         traffic.push({ type, p: TT[type], obj: old, u, hw: u.hw, hl: u.hl, x: P.x, lane, z: P.z, v: P.speed, want: 0, dir: -1, dead: true, parked: true, spin: 0, prev: 0, lc: null, lcTo: null, blinkT: 0, cool: 0, honk: 0, acc: 0, yaw: P.yaw });
@@ -4416,6 +4623,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         const type = wtype(), obj = buildTrafficVeh(type, pick(PALETTE)), u = obj.userData;
         equipTraffic(obj);
         addGlows(obj, u.hw, u.hl, u.lightY);
+        addHeadPool(obj, u);
         scene.add(obj);
         const t = { type, p: TT[type], obj, u, hw: u.hw, hl: u.hl, x: 0, lane: 0, z: 0, v: 0, want: 0, dir: -1, dead: false, spin: 0, prev: 0, lc: null, lcTo: null, blinkT: 0, cool: 0, honk: 0, acc: 0, yaw: 0 };
         traffic.push(t);
@@ -4573,6 +4781,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         const obj = (rr() ? S.wanted <= 2 : rng() < .45) ? buildPoliceBike() : buildPolice(), u = obj.userData;
         equipTraffic(obj);
         addGlows(obj, u.hw, u.hl, u.lightY);
+        addHeadPool(obj, u);
         scene.add(obj);
         const ahead = rng() < .2 && S.wanted >= 3;
         const c = { cop: true, type: 'police', p: TT.police, obj, u, hw: u.hw, hl: u.hl, x: pick(SAME), z: ahead ? P.z - R(260, 340) : P.z + R(170, 260), v: ahead ? 10 : Math.max(25, P.speed + 6), want: 30, dir: -1, dead: false, spin: 0, yaw: 0, deadT: 0, lane: 0, lc: null, lcTo: null, prev: 0 };
@@ -4587,6 +4796,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         const bike = r.wanted <= 2, obj = bike ? buildPoliceBike() : buildPolice(), u = obj.userData;
         equipTraffic(obj);
         addGlows(obj, u.hw, u.hl, u.lightY);
+        addHeadPool(obj, u);
         scene.add(obj);
         const x = pick(SAME);
         police.push({ cop: true, tgt: r, type: 'police', p: TT.police, obj, u, hw: u.hw, hl: u.hl, x, z: r.z + R(150, 240), v: Math.max(25, r.v + 6), want: 30, dir: -1, dead: false, spin: 0, yaw: 0, deadT: 0, lane: x, lc: null, lcTo: null, prev: 0 });
@@ -4673,6 +4883,28 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                 c.retire = true;
         pop(`${r.n} was arrested · out of the race!`, 'bad');
     }
+    // keep police from stacking on each other: a lateral push away from any nearby cop, plus a following-gap speed cap when another cop is just ahead in the same lane
+    function copGap(c) {
+        let bias = 0, vCap = 1e9;
+        for (const o of police) {
+            if (o === c || o.dead)
+                continue;
+            const dx = c.x - o.x, dz = c.z - o.z, ax = Math.abs(dx), az = Math.abs(dz);
+            if (az > c.hl + o.hl + 9 || ax > c.hw + o.hw + 3)
+                continue;
+            const wantX = c.hw + o.hw + 2.4;
+            if (ax < wantX) {
+                const s = dx === 0 ? ((c.z > o.z) ? 1 : -1) : (dx > 0 ? 1 : -1);
+                bias += s * (wantX - ax) * .7;
+            }
+            if (o.z < c.z && ax < c.hw + o.hw + 1.3) {
+                const gap = az - (c.hl + o.hl);
+                if (gap < 4)
+                    vCap = Math.min(vCap, Math.max(0, o.v + (gap - 2) * 2.5));
+            }
+        }
+        return { bias: clamp(bias, -6, 6), vCap };
+    }
     function updateRiderCop(c, i, dt) {
         const r = c.tgt, u = c.u;
         if (r.out || r.wanted <= 0 || c.retire) {
@@ -4720,6 +4952,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             }
             tx = damp(c.lane, r.x, .5, 1);
         }
+        {
+            const sep = copGap(c);
+            tx = clamp(tx + sep.bias, -(RW.half - .6), RW.half - .6);
+            tv = Math.min(tv, sep.vCap);
+        }
         c.v = damp(c.v, Math.min(tv, top * 1.02), tv < c.v ? 2.2 : 1.2, dt);
         const px = c.x;
         c.x = clamp(damp(c.x, tx, 2.6, dt), -(RW.half - .6), RW.half - .6);
@@ -4760,6 +4997,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                     explode(c.x, 1, c.z, .6);
                     t.dead = true;
                     t.spin = R(-1, 1);
+                    copRamVO(c);
                 }
                 else {
                     c.v = Math.min(c.v, t.dir < 0 ? t.v : 0);
@@ -4777,6 +5015,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         }
     }
     function updatePolice(dt) {
+        {
+            const bf = Math.floor(clockT * 8) % 2;
+            beaconR.opacity = bf ? 1 : .16;
+            beaconB.opacity = bf ? .16 : 1;
+        }
         const heat = Math.min(6, S.heat || 0), agg = 1 + heat * .12 + (rr() ? .15 : 0);
         const want = S.wanted <= 0 ? 0 : rr() ? Math.min(6, Math.ceil(S.wanted)) : Math.min(7, Math.ceil(S.wanted) + (S.wanted >= 3 ? 1 : 0) + (heat >= 2 ? 1 : 0) + (heat >= 4 ? 1 : 0));
         copCD -= dt;
@@ -4801,6 +5044,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                 c.z += c.dir * c.v * dt;
                 place(c.obj, c.x, 0, c.z, c.yaw);
                 u.bar.forEach(m => m.emissiveIntensity = 0);
+                u.barGlow && u.barGlow.forEach(s => s.visible = false);
                 if (c.deadT > 12 || c.z - P.z > 300 || c.z - P.z < -600) {
                     scene.remove(c.obj);
                     police.splice(i, 1);
@@ -4870,6 +5114,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                 }
                 tx = damp(c.lane, P.x, .5, 1);
             }
+            {
+                const sep = copGap(c);
+                tx = clamp(tx + sep.bias, -(RW.half - .6), RW.half - .6);
+                tv = Math.min(tv, sep.vCap);
+            }
             c.v = damp(c.v, tv, tv < c.v ? 2.2 : 1.2, dt);
             const px = c.x;
             c.x = clamp(damp(c.x, tx, 2.4 * agg + (Math.abs(dz) < 9 ? heat * .5 : 0), dt), -(RW.half - .6), RW.half - .6);
@@ -4916,6 +5165,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                         t.dead = true;
                         t.spin = R(-1, 1);
                         pop('Cop car wrecked');
+                        copWreckedVO(c);
                     }
                     else {
                         c.v = Math.min(c.v, t.dir < 0 ? t.v : 0);
@@ -4969,21 +5219,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             else
                 S.evadeT = 0;
         }
-        {
-            let best = null, bd = 1e9;
-            for (const c of police) {
-                if (c.dead || c.retire)
-                    continue;
-                if (c.tgt ? (c.tgt.wanted > 0 && !c.tgt.out) : S.wanted > 0) {
-                    const d = Math.hypot(c.x - P.x, c.z - P.z);
-                    if (d < bd) {
-                        bd = d;
-                        best = c;
-                    }
-                }
-            }
-            sirenUpdate(best ? { d: bd, dx: best.x - P.x, vr: (best.z > P.z ? 1 : -1) * (best.v - P.speed) } : null);
-        }
+        sirenUpdate();
     }
     function busted() {
         P.bustT = 0;
@@ -5012,50 +5248,37 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         } }, 2600);
         sfx(.6, 500, 200, .4);
     }
-    let siren = null;
-    function sirenUpdate(src) {
-        if (!AUD.ctx)
+    // drive the siren pool: find every active cop (chasing you OR chasing another rider), assign the nearest to the voices, and position each by distance (volume + tone), lateral offset (pan) and closing speed (pitch doppler)
+    function sirenUpdate() {
+        const C = AUD.ctx, pool = AUD.sirens;
+        if (!C || !pool)
             return;
-        const C = AUD.ctx, t = C.currentTime;
-        if (!siren) {
-            const o = C.createOscillator(), l = C.createOscillator(), lg = C.createGain(), g = C.createGain();
-            o.type = 'square';
-            o.frequency.value = 900;
-            l.frequency.value = 1.6;
-            lg.gain.value = 280;
-            l.connect(lg);
-            lg.connect(o.frequency);
-            const f = C.createBiquadFilter();
-            f.type = 'lowpass';
-            f.frequency.value = 2200;
-            const pan = C.createStereoPanner ? C.createStereoPanner() : C.createGain(), wet = C.createGain(), rev = C.createConvolver(), len = Math.floor(C.sampleRate * 1.6), ir = C.createBuffer(2, len, C.sampleRate);
-            for (let ch = 0; ch < 2; ch++) {
-                const dd = ir.getChannelData(ch);
-                for (let n = 0; n < len; n++)
-                    dd[n] = (Math.random() * 2 - 1) * Math.exp(-n / C.sampleRate * 3);
+        const t = C.currentTime;
+        const live = AUD.on && S.mode === 'play', px = P.x, pz = (P.crashed && P.fall) ? P.fall.fz : P.z, cand = [];
+        if (live)
+            for (const c of police) {
+                if (c.dead || c.retire)
+                    continue;
+                if (c.tgt ? (c.tgt.wanted > 0 && !c.tgt.out) : S.wanted > 0) {
+                    const dx = c.x - px, d = Math.hypot(dx, c.z - pz);
+                    if (d < 650)
+                        cand.push({ d, dx, vr: (c.z > pz ? 1 : -1) * (c.v - P.speed) });
+                }
             }
-            rev.buffer = ir;
-            o.connect(f);
-            f.connect(g);
-            g.connect(pan);
-            pan.connect(AUD.master);
-            f.connect(rev);
-            rev.connect(wet);
-            wet.connect(AUD.master);
-            g.gain.value = 0;
-            wet.gain.value = 0;
-            o.start();
-            l.start();
-            siren = { g, f, pan, wet, o };
+        cand.sort((a, b) => a.d - b.d);
+        for (let i = 0; i < pool.length; i++) {
+            const v = pool[i], s = cand[i];
+            if (!s) {
+                v.g.gain.setTargetAtTime(0, t, .15);
+                continue;
+            }
+            const d = Math.max(5, s.d), g = .09 / (1 + Math.pow(d / 22, 1.6)), fc = Math.max(450, 2800 * Math.exp(-d / 230));
+            v.g.gain.setTargetAtTime(g, t, .12);
+            v.f.frequency.setTargetAtTime(fc, t, .12);
+            if (v.pan.pan)
+                v.pan.pan.setTargetAtTime(clamp(s.dx / 20, -1, 1) * .8, t, .12);
+            v.o.detune.setTargetAtTime(clamp(s.vr * 12, -180, 180), t, .2);
         }
-        const on = S.mode === 'play' && src && src.d < 650, d = on ? Math.max(5, src.d) : 650;
-        const g = on ? .11 / (1 + Math.pow(d / 22, 1.6)) : 0, fc = Math.max(450, 2800 * Math.exp(-d / 230)), w = on ? Math.min(.02, g * .6 + .004 * Math.min(1, d / 200)) : 0;
-        siren.g.gain.setTargetAtTime(g, t, .12);
-        siren.f.frequency.setTargetAtTime(fc, t, .12);
-        siren.wet.gain.setTargetAtTime(w, t, .2);
-        if (siren.pan.pan)
-            siren.pan.pan.setTargetAtTime(on ? clamp(src.dx / 20, -1, 1) * .8 : 0, t, .12);
-        siren.o.detune.setTargetAtTime(on ? clamp(src.vr * 12, -180, 180) : 0, t, .2);
     }
     /* jobs */
     const MIS = { state: 'idle', nextZ: -350, start: null, end: null, type: null, t: 0, target: 0, reward: 0,
@@ -5293,18 +5516,58 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         glowR.opacity = nk * .7;
         lampMat.emissiveIntensity = T.night > .4 ? 3 : 0;
         poolMat.opacity = T.night > .4 ? T.night * .55 : 0;
-        buildingMat.emissiveIntensity = T.night * 1.3;
+        vpoolMat.opacity = nk * .32;
+        buildingMat.emissiveIntensity = T.night * 4;
+        facadeMat.emissiveIntensity = T.night * 4;
+        const bfog = T.night <= .4;
+        if (buildingMat.fog !== bfog) {
+            buildingMat.fog = bfog;
+            buildingMat.needsUpdate = true;
+        }
+        if (facadeMat.fog !== bfog) {
+            facadeMat.fog = bfog;
+            facadeMat.needsUpdate = true;
+        }
         stars.material.opacity = T.night > .9 && !W.precip && S.weather !== 'fog' ? .9 : 0;
         roadMat.roughness = W.wet ? .92 - W.wet * .62 : .92;
         roadMat.metalness = W.wet * .3;
         roadMat.color.setScalar(1 - W.wet * .25);
     }
     /* ---------- HUD ---------- */
-    const hS = $('#hScore'), hD = $('#hDist'), hB = $('#hBest'), hSp = $('#hSpd'), hN = $('#hNitro'), hR = $('#hRacers'), fx = $('#speedfx');
+    const hS = $('#hScore'), hD = $('#hDist'), hB = $('#hBest'), hSp = $('#hSpd'), hN = $('#hNitro'), hR = $('#hRacers'), fx = $('#speedfx'), spvNeedle = $('#spvNeedle');
+    const SPV_MAX = 320;
+    // draw the speedometer dial: ticks every 20 km/h, bold majors + labels every 40, redline from 260
+    function buildSpeedo() {
+        const g = $('#spvTicks');
+        if (!g)
+            return;
+        const NS = 'http://www.w3.org/2000/svg';
+        for (let v = 0; v <= SPV_MAX; v += 20) {
+            const a = (-120 + v / SPV_MAX * 240) * Math.PI / 180, si = Math.sin(a), co = Math.cos(a), maj = v % 40 === 0, r1 = maj ? 58 : 64;
+            const ln = document.createElementNS(NS, 'line');
+            ln.setAttribute('x1', (80 + 72 * si).toFixed(1));
+            ln.setAttribute('y1', (80 - 72 * co).toFixed(1));
+            ln.setAttribute('x2', (80 + r1 * si).toFixed(1));
+            ln.setAttribute('y2', (80 - r1 * co).toFixed(1));
+            ln.setAttribute('class', (maj ? 'maj' : '') + (v >= 260 ? ' red' : ''));
+            g.appendChild(ln);
+            if (maj) {
+                const tx = document.createElementNS(NS, 'text');
+                tx.setAttribute('x', (80 + 47 * si).toFixed(1));
+                tx.setAttribute('y', (80 - 47 * co).toFixed(1));
+                tx.textContent = String(v);
+                g.appendChild(tx);
+            }
+        }
+    }
+    buildSpeedo();
     let hudT = 0;
     function updateHud(rdt) {
-        hSp.textContent = P.speed < -.05 ? 'R ' + Math.round(-P.speed * 3.6) : Math.round(P.speed * 3.6);
+        const kmh = Math.round(Math.abs(P.speed) * 3.6);
+        hSp.textContent = P.speed < -.05 ? 'R ' + kmh : String(kmh);
         hN.style.transform = `scaleX(${P.nitro})`;
+        if (spvNeedle)
+            spvNeedle.setAttribute('transform', `rotate(${(-120 + Math.min(kmh, SPV_MAX) / SPV_MAX * 240).toFixed(1)} 80 80)`);
         fx.style.opacity = S.mode === 'play' && !P.crashed ? clamp((P.speed - 45) / 45, 0, 1) * .28 + (P.wasN ? .18 : 0) : 0;
         hudT -= rdt;
         if (hudT > 0)
@@ -5319,6 +5582,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         hB.textContent = 'best ' + Math.max(best, Math.round(P.score)).toLocaleString();
         if (RACE.on) {
             const st = raceStandings(), ps = totS(P);
+            hR.hidden = false;
             hR.innerHTML = '';
             let pos = 1;
             st.forEach((r, i) => { if (r.me)
@@ -5412,8 +5676,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             AUD.eg.gain.value = 0;
             AUD.ng.gain.value = 0;
         }
-        if (siren)
-            siren.g.gain.value = 0;
+        if (AUD.sirens)
+            for (const v of AUD.sirens)
+                v.g.gain.value = 0;
         S.fpsFrom = from;
         S.mode = 'fps';
         for (const id of ['#menu', '#hud', '#pause', '#zone', '#touch'])
@@ -5648,8 +5913,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             promptUpdate();
         }
         audioUpdate();
-        if (S.mode !== 'play' && siren)
-            siren.g.gain.value = 0;
+        enginesUpdate();
+        if (S.mode !== 'play' && AUD.sirens)
+            for (const v of AUD.sirens)
+                v.g.gain.value = 0;
         renderer.render(scene, camera);
     }
     requestAnimationFrame(frame);
