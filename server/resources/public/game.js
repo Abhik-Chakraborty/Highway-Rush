@@ -4269,18 +4269,38 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         addEventListener('resize', hrCheckOrientation);
         addEventListener('orientationchange', hrCheckOrientation);
         hrCheckOrientation();
-        const lockLand = () => {
+        // Mobile browser parity with the native app: go fullscreen on first tap, then lock landscape.
+        // Browsers only allow orientation.lock() while fullscreen, so fullscreen must come first.
+        // Graceful no-op where unsupported (e.g. iOS Safari) — the rotate overlay covers that case.
+        const orient = () => { try {
+            const o = screen.orientation;
+            o && o.lock && o.lock('landscape').catch(() => { });
+        }
+        catch (e) { } };
+        const goImmersive = () => {
+            const el = document.documentElement;
+            const rf = el.requestFullscreen || el.webkitRequestFullscreen;
             try {
-                screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { });
+                if (rf && !document.fullscreenElement) {
+                    const p = rf.call(el);
+                    if (p && p.then)
+                        p.then(orient).catch(orient);
+                    else
+                        orient();
+                }
+                else
+                    orient();
             }
-            catch (e) { }
+            catch (e) {
+                orient();
+            }
             try {
                 const cap = window.Capacitor;
                 cap && cap.Plugins && cap.Plugins.ScreenOrientation && cap.Plugins.ScreenOrientation.lock({ orientation: 'landscape' });
             }
             catch (e) { }
         };
-        addEventListener('pointerdown', function once() { lockLand(); removeEventListener('pointerdown', once); }, { once: true });
+        addEventListener('pointerdown', function once() { goImmersive(); removeEventListener('pointerdown', once); }, { once: true });
     }
     if ($('#mute'))
         $('#mute').onclick = toggleMute;

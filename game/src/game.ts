@@ -1185,9 +1185,15 @@ if(coarse){document.body.classList.add('mob');
  const hRc=$('#hRacers');if(hRc)hRc.classList.add('collapsed');
  const lbT=$('#lbToggle');if(lbT)lbT.onclick=()=>{if(hRc){hRc.classList.toggle('collapsed');lbT.classList.toggle('on',!hRc.classList.contains('collapsed'));hap(8);}};
  addEventListener('resize',hrCheckOrientation);addEventListener('orientationchange',hrCheckOrientation);hrCheckOrientation();
- const lockLand=()=>{try{(screen as any).orientation&&(screen as any).orientation.lock&&(screen as any).orientation.lock('landscape').catch(()=>{});}catch(e){}
+ // Mobile browser parity with the native app: go fullscreen on first tap, then lock landscape.
+ // Browsers only allow orientation.lock() while fullscreen, so fullscreen must come first.
+ // Graceful no-op where unsupported (e.g. iOS Safari) — the rotate overlay covers that case.
+ const orient=()=>{try{const o=(screen as any).orientation;o&&o.lock&&o.lock('landscape').catch(()=>{});}catch(e){}};
+ const goImmersive=()=>{
+  const el=document.documentElement as any;const rf=el.requestFullscreen||el.webkitRequestFullscreen;
+  try{if(rf&&!document.fullscreenElement){const p=rf.call(el);if(p&&p.then)p.then(orient).catch(orient);else orient();}else orient();}catch(e){orient();}
   try{const cap=(window as any).Capacitor;cap&&cap.Plugins&&cap.Plugins.ScreenOrientation&&cap.Plugins.ScreenOrientation.lock({orientation:'landscape'});}catch(e){}};
- addEventListener('pointerdown',function once(){lockLand();removeEventListener('pointerdown',once);},{once:true});
+ addEventListener('pointerdown',function once(){goImmersive();removeEventListener('pointerdown',once);},{once:true});
 }if($('#mute'))$('#mute').onclick=toggleMute;if($('#muteBtn2'))$('#muteBtn2').onclick=toggleMute;$('#pauseBtn').onclick=()=>setPause(true);if($('#brBribe'))$('#brBribe').onclick=()=>bribeChoose(true);if($('#brSurrender'))$('#brSurrender').onclick=()=>bribeChoose(false);
 for(const id of ['vol','vol2']){const el=$('#'+id);if(el){el.addEventListener('input',e=>setVol(+e.target.value/100));el.addEventListener('keydown',e=>e.stopPropagation());}}
 applyVol();
