@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { createFPS, FPS_MAPS } from './fps.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 {
     const $ = s => document.querySelector(s);
     const canvas = $('#c');
@@ -24,6 +25,16 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const scene = new THREE.Scene();
+    // image-based lighting: a one-time prefiltered environment so paint, chrome and glass get real reflections and grounded ambient (no HDR file; negligible runtime cost)
+    try {
+        const _pm = new THREE.PMREMGenerator(renderer);
+        scene.environment = _pm.fromScene(new RoomEnvironment(), .04).texture;
+        _pm.dispose();
+        scene.environmentIntensity = .35;
+    }
+    catch (e) {
+        console.warn('IBL unavailable', e);
+    }
     const camera = new THREE.PerspectiveCamera(60, 1, .1, 2200);
     function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
     addEventListener('resize', resize);
@@ -152,7 +163,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     const S = { mode: 'menu', veh: 'sedan', map: 'coastal', time: 'afternoon', weather: 'clear', ghosts: 3, name: 'Player 1', view: 'third', count: 0 };
     try {
         const s = JSON.parse(localStorage.getItem('hr-settings') || '{}');
-        for (const k of ['veh', 'map', 'time', 'weather', 'ghosts', 'name', 'density', 'laps'])
+        for (const k of ['veh', 'map', 'time', 'weather', 'ghosts', 'name', 'density', 'laps', 'vol'])
             if (s[k] !== undefined)
                 S[k] = s[k];
     }
@@ -173,21 +184,25 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         S.time = 'afternoon';
     if (!WEATHER[S.weather])
         S.weather = 'clear';
+    if (typeof S.vol !== 'number' || !(S.vol >= 0 && S.vol <= 1))
+        S.vol = 1;
     let best = 0;
     try {
         best = +localStorage.getItem('hr-best') || 0;
     }
     catch (e) { }
     const saveSettings = () => { try {
-        localStorage.setItem('hr-settings', JSON.stringify({ veh: S.veh, map: S.map, time: S.time, weather: S.weather, ghosts: S.ghosts, name: S.name, density: S.density, laps: S.laps }));
+        localStorage.setItem('hr-settings', JSON.stringify({ veh: S.veh, map: S.map, time: S.time, weather: S.weather, ghosts: S.ghosts, name: S.name, density: S.density, laps: S.laps, vol: S.vol }));
     }
     catch (e) { } };
     /* ---------- shared materials ---------- */
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f141b, metalness: .6, roughness: .08 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f141b, metalness: .6, roughness: .08, envMapIntensity: 1.3 });
     const headMat = new THREE.MeshStandardMaterial({ color: 0xfff6dd, emissive: 0xfff2cc, emissiveIntensity: .4 });
     const tailMat = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1a1a, emissiveIntensity: .6 });
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: .7 });
-    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xc4cad2, metalness: .95, roughness: .22 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xc4cad2, metalness: .95, roughness: .22, envMapIntensity: 1.5 });
+    // vehicle paint: a clearcoat (lacquered) finish on desktop for a realistic automotive sheen under the IBL, a cheaper tuned Standard material on mobile
+    function paintMat(color, metalness, roughness, clear) { return coarse ? new THREE.MeshStandardMaterial({ color, metalness: Math.max(0, metalness - .05), roughness: roughness + .04, envMapIntensity: 1.1 }) : new THREE.MeshPhysicalMaterial({ color, metalness, roughness, clearcoat: clear, clearcoatRoughness: .09, envMapIntensity: 1.25 }); }
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: .9 });
     const rimMat = new THREE.MeshStandardMaterial({ color: 0x9aa1aa, metalness: .85, roughness: .3 });
     const glowW = new THREE.SpriteMaterial({ map: softTex, color: 0xfff1cc, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, opacity: 0 });
@@ -260,7 +275,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         const wsF = Math.max(zf + .32, zc0 - d.ch * (st === 'van' ? .4 : st === 'suv' ? .8 : 1.15)), roofR = st === 'van' ? zr - .12 : zc1;
         const wsR = st === 'van' ? zr - .02 : (st === 'hatch' || st === 'suv') ? Math.min(zr - .08, zc1 + .24) : st === 'coupe' ? Math.min(zr - .3, zc1 + d.ch * 2.1) : Math.min(zr - .42, zc1 + d.ch * 1.3);
         const prof = [[zf + .2, yb], [zr - .2, yb], [zr, yb + .16], [zr, yt - .07], [zr - .08, yt], [wsR, yt + .01], [roofR, yr], [zc0, yr], [wsF, yt + .02], [zf + .14, yt - .05], [zf, yt - .2], [zf, yb + .16]];
-        const bev = .045, body = new THREE.ExtrudeGeometry(new THREE.Shape(prof.map(p => new THREE.Vector2(p[0], p[1]))), { depth: Wd - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 2, curveSegments: 2 });
+        const bev = .045, body = new THREE.ExtrudeGeometry(new THREE.Shape(prof.map(p => new THREE.Vector2(p[0], p[1]))), { depth: Wd - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 3, curveSegments: 2 });
         body.rotateY(-Math.PI / 2);
         body.translate(Wd / 2 - bev, 0, 0);
         const paint = [body.toNonIndexed()], glass = [], dark = [], chrome = [], head = [], tail = [], plate = [];
@@ -292,6 +307,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                 dark.push(bx(.07, d.wr * 1.15, d.wr * 2.3, s * (Wd / 2 - .02), d.wr + .08, z));
             dark.push(bx(.07, .1, .2, s * (Wd / 2 + .08), yt + .08, wsF + .2));
             chrome.push(bx(.02, .025, .12, s * (Wd / 2 + .01), yb + d.h * .72, zc0 + .45));
+            chrome.push(bx(.028, .03, .14, s * (Wd / 2 + .012), yt - .07, zc0 + .3)); // door handle
+            chrome.push(bx(.1, .08, .14, s * Wd * .26, yb + .01, zr + .03)); // exhaust tip
             head.push(bx(Wd * .22, .1, .06, s * Wd * .32, yt - .15, zf + .025));
             tail.push(bx(Wd * .24, .09, .05, s * Wd * .31, yt - .1, zr - .005));
         }
@@ -321,7 +338,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     function buildCar(d, color) {
         const g = new THREE.Group(), shell = new THREE.Group();
         g.add(shell);
-        const paint = new THREE.MeshStandardMaterial({ color, metalness: .55, roughness: .3 });
+        const paint = paintMat(color, .55, .34, 1);
         const G = carGeo(d.name + d.l + d.w, d);
         for (const [k, mat] of [['paint', paint], ['glass', glassMat], ['dark', trimMat], ['chrome', chromeMat], ['head', headMat], ['tail', tailMat], ['plate', plateMat]])
             if (G[k]) {
@@ -349,7 +366,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     function buildTruck(color) {
         const g = new THREE.Group(), shell = new THREE.Group();
         g.add(shell);
-        const paint = new THREE.MeshStandardMaterial({ color, metalness: .45, roughness: .35 });
+        const paint = paintMat(color, .45, .4, .75);
         const trail = new THREE.MeshStandardMaterial({ color: 0xe9e9e6, roughness: .6 });
         shell.add(box(2.2, .4, 12.6, darkMat, 0, .75, 0));
         shell.add(box(2.45, 2.2, 2.7, paint, 0, 1.85, -5.1));
@@ -392,7 +409,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     function buildBike(color) {
         const g = new THREE.Group(), shell = new THREE.Group();
         g.add(shell);
-        const paint = new THREE.MeshStandardMaterial({ color, metalness: .5, roughness: .3 });
+        const paint = paintMat(color, .55, .3, 1);
         shell.add(box(.2, .3, 1.25, darkMat, 0, .6, 0));
         shell.add(box(.38, .24, .55, paint, 0, .86, -.15));
         shell.add(box(.44, .44, .34, paint, 0, .86, -.62));
@@ -427,7 +444,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     function buildBus(color) {
         const g = new THREE.Group(), shell = new THREE.Group();
         g.add(shell);
-        const paint = new THREE.MeshStandardMaterial({ color, metalness: .3, roughness: .45 });
+        const paint = paintMat(color, .35, .46, .6);
         shell.add(box(2.5, 2.6, 11.8, paint, 0, 1.75, 0));
         shell.add(box(2.53, .85, 10.2, glassMat, 0, 2.3, .4));
         shell.add(box(2.3, 1.15, .06, glassMat, 0, 2.15, -5.92));
@@ -457,7 +474,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     function buildAuto() {
         const g = new THREE.Group(), shell = new THREE.Group();
         g.add(shell);
-        const blk = new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: .6 }), yel = new THREE.MeshStandardMaterial({ color: 0xf2c014, roughness: .5 });
+        const blk = paintMat(0x1b1b1d, .4, .5, .7), yel = paintMat(0xf2c014, .3, .45, .7);
         shell.add(box(1.3, .55, 2.2, blk, 0, .6, .15));
         shell.add(box(1.2, .95, .35, blk, 0, .95, -1));
         shell.add(box(1.05, .5, .05, glassMat, 0, 1.62, -1.02));
@@ -589,7 +606,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     function roadTexFor(n) {
         const half = n * 3.5 + 1, ppm = 512 / (half * 2);
         return canvasTex(512, 512, (g, w, h) => {
-            g.fillStyle = '#2c2e32';
+            g.fillStyle = '#c7c6c4';
             g.fillRect(0, 0, w, h);
             for (let i = 0; i < 14000; i++) {
                 const v = Math.random() * 255 | 0;
@@ -597,12 +614,31 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                 g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
             }
             const X = m => (m + half) * ppm, E = n * 3.5;
+            // worn tar patches and hairline cracks across the drivable surface, for a detailed, used look
+            for (let i = 0; i < 7; i++) {
+                const px = X(-E) + Math.random() * (X(E) - X(-E)), py = Math.random() * h;
+                g.fillStyle = `rgba(70,68,67,${(.1 + Math.random() * .1).toFixed(2)})`;
+                g.fillRect(px, py, 18 + Math.random() * 40, 22 + Math.random() * 60);
+            }
+            g.strokeStyle = 'rgba(45,43,43,.32)';
+            g.lineWidth = 1;
+            for (let i = 0; i < 20; i++) {
+                let cx = X(-E) + Math.random() * (X(E) - X(-E)), cy = Math.random() * h;
+                g.beginPath();
+                g.moveTo(cx, cy);
+                for (let s = 0; s < 4; s++) {
+                    cx += (Math.random() - .5) * 26;
+                    cy += (Math.random() - .5) * 26;
+                    g.lineTo(cx, cy);
+                }
+                g.stroke();
+            }
             g.fillStyle = 'rgba(0,0,0,.14)';
             for (let i = 0; i < n; i++)
                 for (const sg of [-1, 1])
                     for (const o of [-.8, .8])
                         g.fillRect(X(sg * (1.75 + 3.5 * i) + o) - ppm * .3, 0, ppm * .6, h);
-            g.fillStyle = '#202124';
+            g.fillStyle = '#a9a8a8';
             g.fillRect(0, 0, X(-E), h);
             g.fillRect(X(E), 0, w - X(E), h);
             g.fillStyle = '#e9e6dc';
@@ -629,11 +665,28 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     // a faked headlight beam cast on the road ahead of non-player vehicles at night (the player uses a real spotlight); opacity is driven by the time of day
     const vpoolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: 0xffe3b0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
     function addHeadPool(g, u) { const p = new THREE.Mesh(poolGeo, vpoolMat); p.position.set(0, .04, -u.hl - 5.5); p.scale.set(clamp(u.hw * 1.15, .42, 1.25), 1, 1); p.renderOrder = 1; g.add(p); }
-    const facade = canvasTex(128, 256, (g, w, h) => { g.fillStyle = '#8c9097'; g.fillRect(0, 0, w, h); for (let y = 6; y < h; y += 16)
-        for (let x = 6; x < w; x += 16) {
-            g.fillStyle = Math.random() < .5 ? '#3a4452' : '#5d6b7c';
-            g.fillRect(x, y, 10, 11);
-        } }, [2, 4]);
+    const facade = canvasTex(128, 256, (g, w, h) => {
+        const bg = g.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#9ba1a9');
+        bg.addColorStop(1, '#767b83');
+        g.fillStyle = bg;
+        g.fillRect(0, 0, w, h);
+        for (let y = 6; y < h; y += 16) {
+            g.fillStyle = 'rgba(0,0,0,.13)';
+            g.fillRect(0, y + 12, w, 2); // floor ledge / spandrel
+            for (let x = 6; x < w; x += 16) {
+                g.fillStyle = '#2b3440';
+                g.fillRect(x - 1, y - 1, 12, 13); // window frame
+                const r = Math.random();
+                g.fillStyle = r < .5 ? '#39434f' : r < .82 ? '#5d6b7c' : '#8197ad';
+                g.fillRect(x, y, 10, 11); // glass, varied tint
+                g.fillStyle = 'rgba(255,255,255,.14)';
+                g.fillRect(x, y, 10, 3);
+                g.fillStyle = 'rgba(255,255,255,.08)';
+                g.fillRect(x, y, 3, 11);
+            }
+        } // reflection
+    }, [2, 4]);
     const litWin = canvasTex(128, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); for (let y = 6; y < h; y += 16)
         for (let x = 6; x < w; x += 16) {
             if (Math.random() < .55) {
@@ -1148,7 +1201,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             return;
         const fs = -focusZ;
         extendPath(fs + PATH.S0 + 1700);
-        updateJunctions(fs);
         const c0 = Math.floor((fs - 260) / CH), c1 = Math.floor((fs + 1000) / CH);
         for (let c = c0; c <= c1; c++)
             if (!chunks.has(c))
@@ -1308,7 +1360,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         try {
             const C = new (window.AudioContext || window.webkitAudioContext)();
             const master = C.createGain();
-            master.gain.value = AUD.on ? .55 : 0;
+            master.gain.value = AUD.on ? .55 * S.vol : 0;
             master.connect(C.destination);
             const lp = C.createBiquadFilter();
             lp.type = 'lowpass';
@@ -1421,7 +1473,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     VO.bike = [];
     VO.sp = {};
     // sounds played when someone is thrown off a bike / out of a vehicle — add or swap files here
-    const FALL_SFX = ['sfx/fall1.mp3', 'sfx/fall2.mp3'];
+    const FALL_SFX = [];
     VO.fall = [];
     VO.fallN = 0;
     VO.fallT = 0;
@@ -1436,6 +1488,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     VO.hitmeN = 0;
     VO.hitmeT = 0;
     VO.lastHitme = -1;
+    // pitch every non-police voice up so it sounds light / helium: fall screams, biker-hits-pedestrian taunts, the player's own hurt cries, and the player's bribe-offer line (police megaphone lines are untouched). Higher = squeakier
+    const HELIUM = 1.5;
+    // bribe-the-officer scene: a short "slipping cash" beat (no spoken offer line), then one of the cop's accept / deny lines, rotated so the same one does not play twice in a row
+    const ACCEPT_VO = ['vo/accept1.mp3', 'vo/accept2.mp3', 'vo/accept3.mp3', 'vo/accept4.mp3', 'vo/accept5.mp3', 'vo/accept6.mp3', 'vo/accept7.mp3', 'vo/accept8.mp3', 'vo/accept9.mp3', 'vo/accept10.mp3'];
+    VO.accept = [];
+    VO.lastAccept = -1;
+    const DENY_VO = ['vo/deny1.mp3', 'vo/deny2.mp3', 'vo/deny3.mp3', 'vo/deny4.mp3', 'vo/deny5.mp3', 'vo/deny6.mp3', 'vo/deny7.mp3', 'vo/deny8.mp3'];
+    VO.deny = [];
+    VO.lastDeny = -1;
     async function loadVO() {
         if (VO.loading)
             return;
@@ -1447,7 +1508,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                 return await C.decodeAudioData(await r.arrayBuffer());
         }
         catch (e) { } return null; };
-        await Promise.all([...VO_IDS.map(async (i) => { VO.buf[i] = await get(`vo/line${i}.mp3`); }), ...VO_BIKE_IDS.map(async (i) => { VO.bike[i] = await get(`vo/bike${i}.mp3`); }), ...['cooked', 'cooked2', 'arrest', 'arrest2'].map(async (k) => { VO.sp[k] = await get(`vo/${k}.mp3`); }), get('vo/arrest3.m4a').then(b => { VO.sp.arrest3 = b; }), get('vo/cop-ram.mp3').then(b => { VO.sp.ram = b; }), get('vo/cop-wrecked.mp3').then(b => { VO.sp.wreck = b; }), ...FALL_SFX.map(async (u, i) => { VO.fall[i] = await get(u); }), ...NPC_VO.map(async (u, i) => { VO.hitnpc[i] = await get(u); }), ...HITME_VO.map(async (u, i) => { VO.hitme[i] = await get(u); })]);
+        await Promise.all([...VO_IDS.map(async (i) => { VO.buf[i] = await get(`vo/line${i}.mp3`); }), ...VO_BIKE_IDS.map(async (i) => { VO.bike[i] = await get(`vo/bike${i}.mp3`); }), ...['cooked2', 'arrest', 'arrest2'].map(async (k) => { VO.sp[k] = await get(`vo/${k}.mp3`); }), get('vo/arrest3.m4a').then(b => { VO.sp.arrest3 = b; }), get('vo/cop-wrecked.mp3').then(b => { VO.sp.wreck = b; }), get('vo/cop-wrecked2.mp3').then(b => { VO.sp.wreck2 = b; }), ...ACCEPT_VO.map(async (u, i) => { VO.accept[i] = await get(u); }), ...DENY_VO.map(async (u, i) => { VO.deny[i] = await get(u); }), ...FALL_SFX.map(async (u, i) => { VO.fall[i] = await get(u); }), ...NPC_VO.map(async (u, i) => { VO.hitnpc[i] = await get(u); }), ...HITME_VO.map(async (u, i) => { VO.hitme[i] = await get(u); })]);
     }
     VO.screams = [];
     function screamLevels(sc, now) {
@@ -1479,7 +1540,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         VO.lastFall = bi;
         const s = C.createBufferSource();
         s.buffer = bufs[bi];
-        s.playbackRate.value = R(.96, 1.05);
+        s.playbackRate.value = R(.96, 1.05) * HELIUM;
         const g = C.createGain(), f = C.createBiquadFilter(), pn = C.createStereoPanner ? C.createStereoPanner() : C.createGain();
         f.type = 'lowpass';
         const sc = { g, f, pn, pos: pos || (() => ({ x, z })) };
@@ -1512,7 +1573,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         VO.lastNpc = bi;
         const s = C.createBufferSource();
         s.buffer = bufs[bi];
-        s.playbackRate.value = R(.97, 1.04);
+        s.playbackRate.value = R(.97, 1.04) * HELIUM;
         const g = C.createGain(), f = C.createBiquadFilter(), pn = C.createStereoPanner ? C.createStereoPanner() : C.createGain();
         f.type = 'lowpass';
         const sc = { g, f, pn, pos: pos || (() => ({ x, z })) };
@@ -1526,7 +1587,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         s.onended = () => { VO.npcN = Math.max(0, VO.npcN - 1); VO.screams = VO.screams.filter(o => o !== sc); };
     }
     // the player's own voice when they get run over while getting back on their bike (fall-recovery: getting up / running back / lifting) — first-person, full volume, own cooldown, avoids repeating the last line
-    function playerHitVO() {
+    // no argument = the player's own voice (first-person, full volume); pass {x,z} to voice a rival AI rider who was hit, heard from that spot (proximity-attenuated). Shared cooldown/cap avoid overlap.
+    function playerHitVO(pos) {
         const C = AUD.ctx;
         if (!C || !AUD.on || S.mode !== 'play')
             return;
@@ -1534,7 +1596,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         if (!bufs.length)
             return;
         const t = C.currentTime;
-        if (VO.hitmeN >= 1 || t < VO.hitmeT)
+        const P0 = pos ? (typeof pos === 'function' ? pos() : pos) : { x: P.x, z: P.z }, d = pos ? Math.hypot(P0.x - P.x, P0.z - P.z) : 0;
+        if (d > 200 || VO.hitmeN >= 1 || t < VO.hitmeT)
             return;
         VO.hitmeT = t + .8;
         VO.hitmeN++;
@@ -1544,10 +1607,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         VO.lastHitme = bi;
         const s = C.createBufferSource();
         s.buffer = bufs[bi];
-        s.playbackRate.value = R(.98, 1.03);
+        s.playbackRate.value = R(.98, 1.03) * HELIUM;
         const g = C.createGain(), f = C.createBiquadFilter(), pn = C.createStereoPanner ? C.createStereoPanner() : C.createGain();
         f.type = 'lowpass';
-        const sc = { g, f, pn, pos: () => ({ x: P.x, z: P.z }) };
+        const sc = { g, f, pn, pos: () => P0 };
         screamLevels(sc, true);
         VO.screams.push(sc);
         s.connect(f);
@@ -1557,6 +1620,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         s.start(t + .02);
         s.onended = () => { VO.hitmeN = Math.max(0, VO.hitmeN - 1); VO.screams = VO.screams.filter(o => o !== sc); };
     }
+    // one voice per vehicle-on-NPC hit: alternate between the "biker hits an NPC" taunt and the victim's hurt cry, so a single hit never plays both at once and the line changes from hit to hit
+    function hitVO(x, z, me) { VO.hitTog = (VO.hitTog || 0) ^ 1; if (VO.hitTog)
+        bikerHitVO(x, z, me);
+    else
+        playerHitVO({ x, z }); }
     // loudspeaker on the police car: horn-band EQ + overdrive + horn resonance, then distance (level, air absorption, echo, delay, stereo side)
     function megaChain() {
         const C = AUD.ctx;
@@ -1665,7 +1733,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         }
         return playLine(src, ev);
     }
-    function playLine(src, ev, forced) {
+    function playLine(src, ev, forced, rate) {
         const C = AUD.ctx, t = C.currentTime;
         const bikeCop = src.hw < .5 && VO.bike.some(Boolean);
         let b;
@@ -1706,14 +1774,17 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         }
         const st = t + (forced ? .08 : .22), s = C.createBufferSource();
         s.buffer = b;
+        if (rate && rate > 0)
+            s.playbackRate.value = rate;
         s.connect(VO.chain.inp);
         s.start(st);
         VO.cur = s;
+        const dur = b.duration / (rate && rate > 0 ? rate : 1);
         micNoise(t, .05, .5);
         micTone(t + .03, 2350, 2900, .17, .05);
-        micNoise(st + b.duration, .07, .35);
-        micTone(st + b.duration + .02, 900, 500, .09, .06, 'square');
-        VO.busy = st + b.duration + .2;
+        micNoise(st + dur, .07, .35);
+        micTone(st + dur + .02, 900, 500, .09, .06, 'square');
+        VO.busy = st + dur + .2;
         return true;
     }
     function sayLine(key, src) { if (!AUD.ctx || !AUD.on || !src || !VO.sp[key])
@@ -1722,14 +1793,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     function arrestKey() { const ks = ['arrest', 'arrest2', 'arrest3'].filter(k => VO.sp[k]); if (!ks.length)
         return 'arrest'; let k = pick(ks); if (ks.length > 1 && k === VO.lastArr)
         k = pick(ks.filter(x => x !== VO.lastArr)); VO.lastArr = k; return k; }
-    // cop shouts over the loudspeaker when a police vehicle rams a civilian car — plays through the police voice chain (so it is proximity-aware), once every few seconds and only when near the player
-    function copRamVO(c) { if (!AUD.ctx || !AUD.on || S.mode !== 'play' || !VO.sp.ram)
-        return; const t = AUD.ctx.currentTime; if (t < (VO.ramT || 0) || Math.abs(c.z - P.z) > 320)
-        return; VO.ramT = t + 4; sayLine('ram', c); }
     // cop car getting wrecked (the "Cop car wrecked" moment) — its own clip over the loudspeaker, proximity-aware, on a separate cooldown from the ram line so the two never collide
-    function copWreckedVO(c) { if (!AUD.ctx || !AUD.on || S.mode !== 'play' || !VO.sp.wreck)
+    function copWreckedVO(c) { if (!AUD.ctx || !AUD.on || S.mode !== 'play' || (!VO.sp.wreck && !VO.sp.wreck2))
         return; const t = AUD.ctx.currentTime; if (t < (VO.wreckT || 0) || Math.abs(c.z - P.z) > 320)
-        return; VO.wreckT = t + 4; sayLine('wreck', c); }
+        return; VO.wreckT = t + 4; const k = (VO.sp.wreck2 && (!VO.sp.wreck || rng() < .5)) ? 'wreck2' : 'wreck'; sayLine(k, c); }
     function nearestCopTo(x, z, max, pred) { let b = null, bd = max; for (const c of police) {
         if (c.dead || c.retire || !pred(c))
             continue;
@@ -1896,8 +1963,19 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             actionF();
         if (e.code === 'KeyX' && !e.repeat)
             playerAttack();
-        if (e.code === 'Enter' && S.mode === 'menu')
-            $('#start').click();
+        if (S.mode === 'bribe') {
+            if (e.code === 'Digit1' || e.code === 'Numpad1')
+                bribeChoose(true);
+            else if (e.code === 'Digit2' || e.code === 'Numpad2' || e.code === 'Escape')
+                bribeChoose(false);
+            return;
+        }
+        if (e.code === 'Enter' && S.mode === 'menu') {
+            if ($('#setupScreen') && $('#setupScreen').hidden)
+                $('#homePlay').click();
+            else
+                $('#start').click();
+        }
         if (e.code.startsWith('Arrow') || e.code === 'Space')
             e.preventDefault();
     });
@@ -2253,6 +2331,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             const bl = t.lcTo !== null && blinkOn, right = t.lcTo !== null && ((t.lcTo > t.x) === (t.dir < 0));
             u.ind[0].emissiveIntensity = bl && !right ? 3 : 0;
             u.ind[1].emissiveIntensity = bl && right ? 3 : 0;
+            if (u.shell) {
+                u.shell.rotation.z = clamp(-lat * t.dir * .02, -.07, .07);
+                u.shell.rotation.x = clamp(-acc * .004, -.022, .03);
+            } // lean into the swerve, dive on braking
             const rel = t.z - focusZ;
             if (rel > 70 || rel < -800)
                 spawnT(t, focusZ - 760, focusZ - 470, lanes);
@@ -2387,11 +2469,32 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     const ROAM_ZONE = 2400, ROAM_TOWN = 1300;
     const maxW = () => rr() ? 6 : 5;
     const inTown = s => RACE.on ? (s >= 0 && s <= RACE.L * RACE.laps + 80 && (RACE.town === 0 || (s % RACE.L) >= RACE.town)) : ROAM.on ? (s >= 0 && (S.map === 'city' || ((s % ROAM_ZONE) >= ROAM_TOWN))) : false;
-    const facadeTex = canvasTex(128, 256, (g, w, h) => { g.fillStyle = '#d9d4c8'; g.fillRect(0, 0, w, h); for (let y = 10; y < h - 16; y += 22)
-        for (let x = 8; x < w - 8; x += 24) {
-            g.fillStyle = Math.random() < .25 ? '#f3d488' : '#33404f';
-            g.fillRect(x, y, 14, 14);
-        } g.fillStyle = '#5b4a3a'; g.fillRect(w / 2 - 12, h - 26, 24, 26); });
+    const facadeTex = canvasTex(128, 256, (g, w, h) => {
+        const bg = g.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#e2ddd1');
+        bg.addColorStop(1, '#cfc9bc');
+        g.fillStyle = bg;
+        g.fillRect(0, 0, w, h);
+        g.fillStyle = '#b7a98f';
+        g.fillRect(0, 0, w, 8); // roof cornice
+        for (let y = 16; y < h - 18; y += 22)
+            for (let x = 8; x < w - 8; x += 24) {
+                g.fillStyle = '#7c6f58';
+                g.fillRect(x - 2, y - 2, 18, 18); // frame
+                g.fillStyle = Math.random() < .25 ? '#f6d98f' : '#33404f';
+                g.fillRect(x, y, 14, 14); // glass / lit
+                g.fillStyle = 'rgba(255,255,255,.12)';
+                g.fillRect(x, y, 14, 3);
+                g.fillStyle = '#8a7c63';
+                g.fillRect(x - 2, y + 14, 18, 3);
+            } // reflection + sill
+        g.fillStyle = '#4a3b2d';
+        g.fillRect(w / 2 - 13, h - 30, 26, 30);
+        g.fillStyle = '#6b5640';
+        g.fillRect(w / 2 - 13, h - 30, 26, 4); // door + lintel
+        g.fillStyle = '#d9b85a';
+        g.fillRect(w / 2 + 6, h - 14, 3, 4);
+    }); // door handle
     // emissive window layer for the roadside town buildings (all maps), aligned to facadeTex's window grid so they light up at night
     const litFacade = canvasTex(128, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); for (let y = 10; y < h - 16; y += 22)
         for (let x = 8; x < w - 8; x += 24) {
@@ -2469,8 +2572,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     function makeZebra(s) { return makeZebraG(s); }
     function makeZebraG(s) { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.PlaneGeometry(2 * RW.half - 1, 3.2), new THREE.MeshBasicMaterial({ map: zebraTex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.rotation.x = -Math.PI / 2; m.position.y = .06; g.add(m); place(g, 0, 0, RACE.z0 - s, 0, 0); scene.add(g); RACE.objs.push(g); return g; }
     function makeCheckpoint(s, x) {
-        const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xff8a1a, emissive: 0xff6a00, emissiveIntensity: 1.4 });
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, .17, 10, 32), m);
+        const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xffc21a, emissive: 0xffb000, emissiveIntensity: 2.4, toneMapped: false });
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, .2, 12, 36), m);
         ring.position.y = 2.3;
         g.add(ring);
         const box2 = box(.7, .5, .5, new THREE.MeshStandardMaterial({ color: 0x8a5a2b }), 0, 2.3, 0);
@@ -2578,8 +2681,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     function cookedLine() { if (S.wanted > 0) {
         const c = nearestCopTo(P.x, P.z, 450, c => !c.tgt);
         if (c) {
-            const near = Math.hypot(c.x - P.x, c.z - P.z) < 70;
-            setTimeout(() => sayLine(near && VO.sp.cooked2 ? 'cooked2' : 'cooked', c), 450);
+            setTimeout(() => sayLine('cooked2', c), 450);
         }
     } }
     function playerFall(vx, vz, side, why) {
@@ -2609,8 +2711,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         p.gone = true;
         throwPerson(p.x, 1, p.z, vx * .35 + R(-2, 2), R(4, 7) + Math.abs(vz) * .1, vz * .7, 0x6a6a6a, true);
         sfx(.35, 700, 90, .5);
-        if (byBike)
-            bikerHitVO(p.x, p.z, false);
+        if (byPlayer || byBike)
+            hitVO(p.x, p.z, byPlayer);
         if (byPlayer) {
             S.wanted = Math.min(maxW(), Math.max(1, S.wanted + 1));
             trauma = Math.min(1, trauma + .25);
@@ -2651,9 +2753,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                 }
                 p.x += p.dir * p.sp * dt;
                 p.ph += dt * p.sp * 5;
-                p.f.userData.legs.forEach((l, k) => l.rotation.x = Math.sin(p.ph + k * Math.PI) * .6);
-                p.f.userData.arms.forEach((a, k) => a.rotation.x = -Math.sin(p.ph + k * Math.PI) * .5);
-                place(p.f, p.x, .66, p.z, p.dir > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
+                p.f.userData.legs.forEach((l, k) => l.rotation.x = Math.sin(p.ph + k * Math.PI) * .72);
+                p.f.userData.arms.forEach((a, k) => a.rotation.x = -Math.sin(p.ph + k * Math.PI) * .62);
+                place(p.f, p.x, .66 + Math.abs(Math.sin(p.ph)) * .045, p.z, p.dir > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
                 if (Math.abs(p.x) < H + .6)
                     x.busy = true;
                 if (Math.abs(p.x) > H + 2.2 && Math.sign(p.x) === p.dir) {
@@ -2713,9 +2815,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         const c = nearestCopTo(r.x, r.z, 200, c => c.tgt === r);
         if (c) {
             VO.cookT = clockT + 6;
-            setTimeout(() => sayLine('cooked', c), 450);
+            setTimeout(() => sayLine('cooked2', c), 450);
         }
-    } fallStart(r, r.obj, r.x, r.z, r.lat, -r.v, side, r.c); r.v = 0; sparks(r.x, .5, r.z, 10); if (Math.abs(r.z - P.z) < 120)
+    } fallStart(r, r.obj, r.x, r.z, r.lat, -r.v, side, r.c); r.v = 0; sparks(r.x, .5, r.z, 10); playerHitVO({ x: r.x, z: r.z }); if (Math.abs(r.z - P.z) < 120)
         pop(`${r.n} went down!`); }
     let OBS = [];
     function buildObs() {
@@ -3020,8 +3122,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             playerHitVO();
             pop(`${byName} ran you over!`, 'bad');
         }
-        else if (Math.abs(f.fz - P.z) < 150)
-            pop(byName === S.name ? `You ran over ${e.n}!` : `${byName} ran over ${e.n}!`);
+        else {
+            playerHitVO({ x: f.fx, z: f.fz });
+            if (Math.abs(f.fz - P.z) < 150)
+                pop(byName === S.name ? `You ran over ${e.n}!` : `${byName} ran over ${e.n}!`);
+        }
         return true;
     }
     function runOverChecks(dt) {
@@ -3240,9 +3345,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             RACE.pay = pay;
             S.wanted = 0;
             clearPolice();
-            toast(`${['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][pos - 1]} place!<small>Courier delivered in ${fmtT(RACE.ptime)} · +$${pay.toLocaleString()}</small>`);
+            finishFX(pos, pay, RACE.ptime);
             beep(1046, .4);
-            RACE.resT = 1;
+            RACE.resT = 2.5;
         }
         if (RACE.resT > 0) {
             RACE.resT -= dt;
@@ -3288,6 +3393,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         el.querySelector('ol').innerHTML = st.map((e, i) => `<li class="${e.me ? 'me' : ''}"><span>${i + 1}. ${e.n}</span><span>${e.out ? 'ARRESTED' : e.done ? fmtT(e.time) : e.down ? 'down' : Math.round(Math.max(0, RACE.L * RACE.laps - e.s)) + ' m to go'}</span></li>`).join('');
     }
     function endRace() {
+        hideFinishFX();
         recordHighway();
         ROAM.on = false;
         ROAM.signs.length = 0;
@@ -4005,14 +4111,63 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         camX = P.x;
     }
     function toMenu(keepNet) { if (keepNet !== true && NET.on)
-        netLeave(); endRace(); S.mode = 'menu'; ZONE.clear(); clearPolice(); clearMarkers(); S.wanted = 0; $('#hMission').hidden = true; $('#hPrompt').hidden = true; $('#menu').hidden = false; $('#hud').hidden = true; $('#pause').hidden = true; $('#touch').hidden = true; $('#speedfx').style.opacity = 0; makeBots(0); makePlayer(); resetPlayer(); initTraffic(); $('#center').innerHTML = ''; }
+        netLeave(); endRace(); S.mode = 'menu'; ZONE.clear(); clearPolice(); clearMarkers(); S.wanted = 0; $('#hMission').hidden = true; $('#hPrompt').hidden = true; $('#menu').hidden = false; $('#hud').hidden = true; $('#pause').hidden = true; $('#touch').hidden = true; $('#speedfx').style.opacity = 0; makeBots(0); makePlayer(); resetPlayer(); initTraffic(); $('#center').innerHTML = ''; {
+        const bz = $('#busted');
+        if (bz) {
+            bz.hidden = true;
+            bz.className = '';
+        }
+    } if (typeof showSetup === 'function')
+        showSetup(false); }
     function setPause(on) { if (on && S.mode !== 'play')
-        return; S.mode = on ? 'paused' : 'play'; $('#pause').hidden = !on; if (AUD.ctx) {
+        return; S.mode = on ? 'paused' : 'play'; if (on) {
+        renderPauseStats();
+        const r = $('#resume');
+        if (r)
+            setTimeout(() => { try {
+                r.focus({ preventScroll: true });
+            }
+            catch (e) { } }, 0);
+    } $('#pause').hidden = !on; if (AUD.ctx) {
         on ? AUD.ctx.suspend().catch(() => { }) : AUD.ctx.resume().catch(() => { });
     } }
-    function toggleMute() { AUD.on = !AUD.on; if (AUD.master)
-        AUD.master.gain.value = AUD.on ? .55 : 0; $('#mute').textContent = 'Sound: ' + (AUD.on ? 'on' : 'off'); }
+    // fill the pause card with this run's live stats so the player sees where they stand
+    function renderPauseStats() {
+        const el = $('#pStats');
+        if (!el)
+            return;
+        const n = Math.ceil(S.wanted), mx = maxW(), lit = '★'.repeat(Math.min(n, mx)), dim = '★'.repeat(Math.max(0, mx - n));
+        const tiles = [{ k: 'Score', v: Math.round(P.score).toLocaleString() }, { k: 'Cash', v: '$' + Math.max(0, Math.round(S.cash)).toLocaleString() }, { k: 'Distance', v: (P.dist / 1000).toFixed(2) + ' km' }, { k: 'Wanted', v: lit + (dim ? '<i>' + dim + '</i>' : ''), cls: ' class="stars"' }];
+        el.innerHTML = tiles.map(t => `<div class="pstat"><b${t.cls || ''}>${t.v}</b><span>${t.k}</span></div>`).join('');
+    }
+    function toggleMute() { AUD.on = !AUD.on; const mb = $('#mute'); if (mb)
+        mb.textContent = 'Sound: ' + (AUD.on ? 'on' : 'off'); applyVol(); }
+    // master volume (0..1): drives the master gain, kept in sync across the setup and pause sliders; dragging up from zero un-mutes
+    function applyVol() { if (AUD.master)
+        AUD.master.gain.value = AUD.on ? .55 * S.vol : 0; const pc = Math.round(S.vol * 100); for (const id of ['vol', 'vol2']) {
+        const el = $('#' + id);
+        if (el && document.activeElement !== el)
+            el.value = String(Math.round(S.vol * 100));
+    } for (const id of ['volv', 'volv2']) {
+        const el = $('#' + id);
+        if (el)
+            el.textContent = pc + '%';
+    } const mb = $('#muteBtn2'); if (mb)
+        mb.textContent = (AUD.on && S.vol > 0) ? '🔊' : '🔇'; }
+    function setVol(v) { S.vol = Math.max(0, Math.min(1, v)); if (S.vol > 0 && !AUD.on) {
+        AUD.on = true;
+        const mb = $('#mute');
+        if (mb)
+            mb.textContent = 'Sound: on';
+    } saveSettings(); applyVol(); }
     $('#start').onclick = () => S.gmode === 'fps' ? launchFPS('menu', S.arena, S.side) : S.gmode === 'race' ? (S.online && NET.avail ? openLobby() : startRace()) : startRun();
+    // title screen ↔ setup screen (a clean game-style main menu: Play opens the setup, Back returns to the title)
+    function showSetup(on) { const h = $('#homeScreen'), s = $('#setupScreen'); if (!h || !s)
+        return; h.hidden = !!on; s.hidden = !on; $('#panel').scrollTop = 0; }
+    if ($('#homePlay'))
+        $('#homePlay').onclick = () => showSetup(true);
+    if ($('#setupBack'))
+        $('#setupBack').onclick = () => showSetup(false);
     function openLobby() { audioInit(); $('#lobby').hidden = false; lbShow(!!NET.lobby); $('#lbErr').textContent = ''; if (NET.lobby)
         renderLobby(); }
     $('#lbQuick').onclick = () => netJoin('quick');
@@ -4035,8 +4190,23 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     else
         startRun(); };
     $('#tomenu').onclick = toMenu;
-    $('#mute').onclick = toggleMute;
+    if ($('#mute'))
+        $('#mute').onclick = toggleMute;
+    if ($('#muteBtn2'))
+        $('#muteBtn2').onclick = toggleMute;
     $('#pauseBtn').onclick = () => setPause(true);
+    if ($('#brBribe'))
+        $('#brBribe').onclick = () => bribeChoose(true);
+    if ($('#brSurrender'))
+        $('#brSurrender').onclick = () => bribeChoose(false);
+    for (const id of ['vol', 'vol2']) {
+        const el = $('#' + id);
+        if (el) {
+            el.addEventListener('input', e => setVol(+e.target.value / 100));
+            el.addEventListener('keydown', e => e.stopPropagation());
+        }
+    }
+    applyVol();
     let hitstop = 0, slowmo = 1, slowT = 0, trauma = 0, punch = 0, camX = 0, camBack = 0, lastBeep = 4, smokeT = 0;
     function fatalSpeed(k) { const d = VEH[k]; return (d.kind === 'bike' || d.kind === 'auto') ? 13 : (d.kind === 'truck' || d.kind === 'bus') ? 30 : k === 'suv' ? 24 : 22; }
     function eyeOf(D) { return D.kind === 'foot' ? { x: 0, y: 1.62, z: -.2 } : D.kind === 'bus' ? { x: -.7, y: 2.5, z: -5.3 } : D.kind === 'auto' ? { x: 0, y: 1.45, z: -.55 } : D.kind === 'bike' ? { x: 0, y: 1.55, z: .05 } : D.kind === 'truck' ? { x: -.5, y: 3.05, z: -5.5 } : { x: -.36, y: D.ride + D.h + D.ch * .62, z: D.cz - D.cl * .15 }; }
@@ -4189,24 +4359,38 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         const a = e.anim;
         if (!a || !rider)
             return;
+        const D = a.kind === 'baton' ? .5 : .42;
         a.t += dt;
-        const k = Math.sin(Math.PI * Math.min(1, a.t / .32)), A = rider.userData.arms, L = rider.userData.legs, i = a.side < 0 ? 0 : 1;
+        const p = Math.min(1, a.t / D), A = rider.userData.arms, L = rider.userData.legs, i = a.side < 0 ? 0 : 1, j = 1 - i;
+        // one continuous curve: 0 -> -1 (wind up) -> +1 (strike) -> 0 (follow-through)
+        const ext = p < .3 ? -Math.sin(p / .3 * Math.PI / 2) : p < .62 ? -Math.cos((p - .3) / .32 * Math.PI) : Math.cos((p - .62) / .38 * Math.PI / 2);
+        const out = Math.max(0, ext), back = Math.max(0, -ext);
         A.forEach(x => { x.rotation.z = 0; x.rotation.x = 1.25; });
         L.forEach(l => { l.rotation.z = 0; l.rotation.x = 1.45; });
+        rider.rotation.y = a.side * ext * .5;
+        rider.rotation.z = a.side * out * .12; // torso winds back, twists through the blow, then settles
         if (a.kind === 'kick') {
-            L[i].rotation.z = a.side * 1.25 * k;
-            L[i].rotation.x = 1.45 - 1.1 * k;
+            L[i].rotation.x = 1.45 + ext * 1.7;
+            L[i].rotation.z = a.side * out * 1.25;
+            L[j].rotation.x = 1.45 + out * .2; // striking leg snaps up/out, support leg braces
+            A[i].rotation.x = 1.25 - back * .6;
+            A[j].rotation.z = -a.side * out * .45; // arms counterbalance
         }
         else {
-            A[i].rotation.z = a.side * 1.45 * k;
-            A[i].rotation.x = 1.25 - (a.kind === 'baton' ? 1.6 : .9) * k;
+            const reach = a.kind === 'baton' ? 2.1 : 1.35;
+            A[i].rotation.x = 1.25 + ext * reach;
+            A[i].rotation.z = a.side * out * 1.5 - a.side * back * .35; // lead arm: load, then drive across
+            A[j].rotation.z = -a.side * out * .5;
+            A[j].rotation.x = 1.25 + out * .15;
+            L[i].rotation.x = 1.45 + out * .18; // off arm + crouch load
         }
         if (e.baton)
             e.baton.visible = a.kind === 'baton' || a.t < .05;
-        if (a.t > .34) {
+        if (a.t > D + .05) {
             e.anim = null;
             A.forEach(x => { x.rotation.z = 0; x.rotation.x = 1.25; });
             L.forEach(l => { l.rotation.z = 0; l.rotation.x = 1.45; });
+            rider.rotation.set(rider.rotation.x, 0, 0);
         }
     }
     function hitEnt(t, amt, dir, local) {
@@ -4325,7 +4509,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         P.fall = null;
         P.crashed = false;
         P.speed = 0;
-        busted();
+        caught();
         toast('ARRESTED<small>The police were waiting at your bike</small>');
     }
     function updatePlayerFall(dt) {
@@ -4657,6 +4841,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         let ref = null;
         screamAt(t.x, t.z, false, () => { if (!ref)
             ref = npcs[n0]; return ref ? { x: ref.x, z: ref.z } : { x: t.x, z: t.z }; });
+        hitVO(t.x, t.z, true);
         t.dead = true;
         t.spin = R(-2.5, 2.5);
         t.v *= .4;
@@ -5017,7 +5202,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                     explode(c.x, 1, c.z, .6);
                     t.dead = true;
                     t.spin = R(-1, 1);
-                    copRamVO(c);
                 }
                 else {
                     c.v = Math.min(c.v, t.dir < 0 ? t.v : 0);
@@ -5219,7 +5403,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         if (!finished && S.wanted > 0 && !P.crashed && (S.drive === 'foot' || P.speed < 3) && police.some(c => !c.tgt && !c.dead && Math.abs(c.z - P.z) < 11 && Math.abs(c.x - P.x) < 7)) {
             P.bustT += dt;
             if (P.bustT > 2.2)
-                busted();
+                caught();
         }
         else
             P.bustT = Math.max(0, P.bustT - dt);
@@ -5241,7 +5425,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         }
         sirenUpdate();
     }
-    function busted() {
+    function busted(noVO) {
         P.bustT = 0;
         if (RACE.on && !RACE.busted) {
             RACE.busted = true;
@@ -5253,7 +5437,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         if (RACE.on && !RACE.pdone)
             setTimeout(() => { RACE.over = 'Busted · race over'; showRaceResults(); }, 900);
         VO.prevW = 0;
-        if (!(arrester && sayLine(arrestKey(), arrester)))
+        if (!noVO && !(arrester && sayLine(arrestKey(), arrester)))
             radioSay('busted', true);
         const fine = Math.round(S.cash * .2);
         S.cash -= fine;
@@ -5261,12 +5445,216 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         clearPolice();
         MIS.fail('Busted');
         P.speed = 0;
-        $('#center').className = 'big busted';
-        toast(`Busted<small>Fine: $${fine.toLocaleString()}</small>`);
-        setTimeout(() => { if ($('#center').classList.contains('busted')) {
-            toast('');
-        } }, 2600);
+        bustedFX(fine);
+    }
+    // the "BUSTED" moment: a beat of slow-mo + camera shake + FOV kick, a red/blue police-light wash and a slamming BUSTED title that fades out after ~2s (reuses the engine's trauma/punch/slowmo; the overlay is pointer-events:none so menus underneath still work)
+    function bustedFX(fine) {
+        trauma = Math.min(1, trauma + .7);
+        punch += 7;
+        hitstop = .07;
+        slowmo = .32;
+        slowT = .85;
         sfx(.6, 500, 200, .4);
+        setTimeout(() => sfx(.5, 210, 90, .5), 130);
+        const b = $('#busted');
+        if (!b)
+            return;
+        const sub = $('#bustedSub');
+        if (sub)
+            sub.textContent = fine > 0 ? `Fine: $${fine.toLocaleString()}` : '';
+        b.classList.remove('out', 'show');
+        b.hidden = false;
+        void b.offsetWidth;
+        b.classList.add('show');
+        clearTimeout(bustedFX._t1);
+        clearTimeout(bustedFX._t2);
+        bustedFX._t1 = setTimeout(() => b.classList.add('out'), 1900);
+        bustedFX._t2 = setTimeout(() => { b.hidden = true; b.classList.remove('show', 'out'); }, 2400);
+    }
+    // the race-win moment: a positive mirror of the BUSTED slam — a small punch + a rising chime, a gold/green sunburst wash and a slamming podium place (gold/silver/bronze) with the prize money, fading out after ~2.6s before the results panel opens. pointer-events:none so it never blocks clicks.
+    function finishFX(pos, pay, time) {
+        trauma = Math.min(1, trauma + .5);
+        punch += 5;
+        hitstop = .05;
+        sfx(.5, 660, 990, .5);
+        setTimeout(() => sfx(.45, 880, 1320, .5), 150);
+        setTimeout(() => sfx(.4, 1046, 1568, .6), 320);
+        const f = $('#finish');
+        if (!f)
+            return;
+        const ord = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][pos - 1] || pos + 'th';
+        const col = pos === 1 ? '#ffd23f' : pos === 2 ? '#dfe6ee' : pos === 3 ? '#e4934e' : '#eaf3ff';
+        const pl = $('#finPlace');
+        if (pl) {
+            pl.textContent = ord;
+            pl.style.color = col;
+            pl.style.textShadow = `0 0 44px ${col}b3,0 8px 26px rgba(0,0,0,.72)`;
+        }
+        const c = $('#finCash');
+        if (c)
+            c.innerHTML = `+$${pay.toLocaleString()}` + (time != null ? `<small>${fmtT(time)}</small>` : '');
+        f.classList.remove('out', 'show');
+        f.hidden = false;
+        void f.offsetWidth;
+        f.classList.add('show');
+        clearTimeout(finishFX._t1);
+        clearTimeout(finishFX._t2);
+        finishFX._t1 = setTimeout(() => f.classList.add('out'), 2600);
+        finishFX._t2 = setTimeout(() => { f.hidden = true; f.classList.remove('show', 'out'); }, 3100);
+    }
+    function hideFinishFX() { const f = $('#finish'); if (f) {
+        f.hidden = true;
+        f.classList.remove('show', 'out');
+    } clearTimeout(finishFX._t1); clearTimeout(finishFX._t2); }
+    /* ---------- bribe the officer: caught with stars in free roam → 10s to pay up (cost scales with stars) or surrender; the cop takes the bribe 50/50 ---------- */
+    const BRIBE_PER_STAR = 80;
+    const BRIBE_DEEP = 1; // accept/deny replies play at normal pitch (no deepening — keeps them light, not heavy); the radio filter + makeup gain give the police feel and volume
+    const BR = { on: false, phase: '', t: 0, wait: 0, cost: 0, stars: 0, afford: false, accepted: false };
+    function bribeCost(stars) { return Math.round(stars * BRIBE_PER_STAR); }
+    // pick a clip from a set, avoiding whatever played last (VO[key] holds the last index)
+    function pickClip(arr, key) { const o = arr.filter(Boolean); if (!o.length)
+        return null; let i = Math.floor(rng() * o.length); if (o.length > 1 && i === VO[key])
+        i = (i + 1) % o.length; VO[key] = i; return o[i]; }
+    // a short squelch / static blip through a 2 kHz bandpass, for the radio feel at the start and end of a transmission
+    function radioSquelch(t, dur, vol) { const C = AUD.ctx; if (!C || !AUD.nb)
+        return; const s = C.createBufferSource(); s.buffer = AUD.nb; s.loop = true; const bp = C.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2000; bp.Q.value = .9; const g = C.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0006, t + dur); s.connect(bp); bp.connect(g); g.connect(AUD.master); s.start(t, Math.random() * .4); s.stop(t + dur + .03); }
+    // speak a bribe-scene line at the given playback rate (sets pitch + speed). radio=true runs it through a gentle walkie-talkie band (highpass+lowpass+mild presence boost+a subtle horn send, no distortion so it can't hurt the ear) with soft squelch static — the cop's accept/deny replies; without it the line is clean — the player's offer. Returns its length in seconds, or null when muted / not loaded
+    function bribeSay(buf, rate, radio) {
+        if (!AUD.ctx || !AUD.on || !buf)
+            return null;
+        const C = AUD.ctx, t = C.currentTime, s = C.createBufferSource();
+        s.buffer = buf;
+        const r = rate && rate > 0 ? rate : 1;
+        s.playbackRate.value = r;
+        const dur = buf.duration / r;
+        if (radio) {
+            const hp = C.createBiquadFilter();
+            hp.type = 'highpass';
+            hp.frequency.value = 400;
+            hp.Q.value = .7;
+            const pk = C.createBiquadFilter();
+            pk.type = 'peaking';
+            pk.frequency.value = 1700;
+            pk.gain.value = 3;
+            pk.Q.value = .9;
+            const lp = C.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.frequency.value = 3000;
+            lp.Q.value = .7;
+            const horn = C.createDelay(.05);
+            horn.delayTime.value = .0026;
+            const hfb = C.createGain();
+            hfb.gain.value = .12;
+            const hsend = C.createGain();
+            hsend.gain.value = .18;
+            const g = C.createGain();
+            g.gain.value = 1;
+            s.connect(hp);
+            hp.connect(pk);
+            pk.connect(lp);
+            lp.connect(g);
+            lp.connect(horn);
+            horn.connect(hfb);
+            hfb.connect(horn);
+            horn.connect(hsend);
+            hsend.connect(g);
+            g.connect(AUD.master);
+            radioSquelch(t, .03, .025);
+            radioSquelch(t + .05 + dur, .04, .02);
+        }
+        else {
+            const g = C.createGain();
+            g.gain.value = 1;
+            s.connect(g);
+            g.connect(AUD.master);
+        }
+        try {
+            if (VO.cur)
+                VO.cur.stop();
+        }
+        catch (e) { }
+        s.start(t + .04);
+        VO.cur = s;
+        return dur;
+    }
+    // offer a bribe in both Highway Rush (ROAM) and solo Road Race (RACE); online races stay instant so the 10s freeze can't desync the other players
+    function bribeEligible() { return (ROAM.on || RACE.on) && !NET.inRace && !BR.on && S.wanted > 0; }
+    function caught() { if (bribeEligible())
+        offerBribe();
+    else
+        busted(); }
+    function offerBribe() {
+        if (BR.on)
+            return;
+        BR.on = true;
+        BR.phase = 'choice';
+        BR.t = 10;
+        BR.accepted = false;
+        BR.stars = Math.max(1, Math.ceil(S.wanted));
+        BR.cost = bribeCost(BR.stars);
+        BR.afford = S.cash >= BR.cost;
+        S.mode = 'bribe';
+        P.speed = 0;
+        P.bustT = 0;
+        $('#brStars').textContent = '★'.repeat(BR.stars);
+        $('#brDemand').innerHTML = `The officer wants <b>$${BR.cost.toLocaleString()}</b> to look the other way.`;
+        const bb = $('#brBribe');
+        bb.disabled = !BR.afford;
+        bb.innerHTML = BR.afford ? `Bribe · $${BR.cost.toLocaleString()} <small>(1)</small>` : `Can't afford · $${BR.cost.toLocaleString()}`;
+        $('#brStatus').textContent = '';
+        $('#brChoice').hidden = false;
+        $('#brBar').style.width = '100%';
+        $('#bribe').hidden = false;
+    }
+    function bribeChoose(v) {
+        if (!BR.on || BR.phase !== 'choice')
+            return;
+        if (v) {
+            if (!BR.afford)
+                return;
+            BR.phase = 'offer';
+            $('#brChoice').hidden = true;
+            $('#brStatus').textContent = 'You slip the officer some cash…';
+            BR.wait = 1.3;
+        }
+        else {
+            closeBribe();
+            S.mode = 'play';
+            busted();
+        }
+    }
+    function startVerdict() { BR.accepted = rng() < .5; BR.phase = 'verdict'; const buf = BR.accepted ? pickClip(VO.accept, 'lastAccept') : pickClip(VO.deny, 'lastDeny'); const d = bribeSay(buf, BRIBE_DEEP, true); BR.wait = Math.max(1.5, (d || 1.9) + .45); $('#brStatus').textContent = BR.accepted ? '💰 The officer takes it…' : '🚔 The officer refuses…'; }
+    function acceptBribe() { S.cash = Math.max(0, Math.round(S.cash - BR.cost)); S.wanted = 0; VO.prevW = 0; S.evadeT = 0; clearPolice(); closeBribe(); S.mode = 'play'; P.bustT = 0; toast(`Officer looked the other way<small>−$${BR.cost.toLocaleString()}</small>`); }
+    function denyBribe() { closeBribe(); S.mode = 'play'; busted(true); }
+    function closeBribe() { const el = $('#bribe'); if (el)
+        el.hidden = true; BR.on = false; BR.phase = ''; }
+    function bribeTick(dt) {
+        if (!BR.on)
+            return;
+        if (BR.phase === 'choice') {
+            BR.t -= dt;
+            const f = Math.max(0, BR.t / 10);
+            const bar = $('#brBar');
+            if (bar)
+                bar.style.width = (f * 100) + '%';
+            if (BR.t <= 0)
+                bribeChoose(false);
+        }
+        else if (BR.phase === 'offer') {
+            BR.wait -= dt;
+            if (BR.wait <= 0)
+                startVerdict();
+        }
+        else if (BR.phase === 'verdict') {
+            BR.wait -= dt;
+            if (BR.wait <= 0) {
+                BR.phase = 'done';
+                if (BR.accepted)
+                    acceptBribe();
+                else
+                    denyBribe();
+            }
+        }
     }
     // drive the siren pool: find every active cop (chasing you OR chasing another rider), assign the nearest to the voices, and position each by distance (volume + tone), lateral offset (pan) and closing speed (pitch doppler)
     function sirenUpdate() {
@@ -5444,6 +5832,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
                 u.rider.visible = !first;
             if (u.roof)
                 u.roof.visible = !first;
+            // in first person, hide your own car body (shell + wheels) so you get a clean cockpit road view instead of staring at your own hood and fenders; bikes keep their handlebar view
+            const fpHide = first && D.kind !== 'bike' && D.kind !== 'foot';
+            if (u.shell && u.rider === undefined)
+                u.shell.visible = !fpHide;
+            if (u.wheels)
+                for (const w of u.wheels)
+                    w.visible = !fpHide;
             if (first) {
                 const e = eyeOf(D), dir = rear ? 1 : -1;
                 cx = P.x + e.x;
@@ -5526,6 +5921,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         hemi.groundColor.set(MAPS[S.map].ground).multiplyScalar(.35);
         hemi.intensity = T.amb * W.ambK * 1.25;
         renderer.toneMappingExposure = T.exp;
+        if (scene.environment)
+            scene.environmentIntensity = clamp(.38 - .3 * T.night, .08, .38) * W.ambK; // dim the IBL fill at night and in heavy weather
         nightK = clamp(T.night + W.dark * (T.night > 0 ? 1 : .4), 0, 1);
         const nk = clamp(T.night + W.dark * .6, 0, 1);
         headSpot.intensity = nk * 1800;
@@ -5790,7 +6187,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     function buildMenu() {
         const md = $('#modes');
         md.innerHTML = '';
-        for (const [k, l] of [['highway', 'Highway Rush'], ['race', 'Road Race'], ['fps', 'Strike Ops 5v5']]) {
+        for (const [k, l] of [['highway', 'Highway Rush'], ['race', 'Road Race']]) {
             const b = document.createElement('button');
             b.className = 'chip';
             b.textContent = l;
@@ -5859,6 +6256,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             fps.frame(rdt);
             return;
         }
+        if (S.mode === 'bribe') {
+            bribeTick(rdt);
+            renderer.render(scene, camera);
+            return;
+        }
         if (S.mode === 'paused' || S.mode === 'zone') {
             renderer.render(scene, camera);
             return;
@@ -5906,8 +6308,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
             P.copHitCD -= dt;
             updatePolice(dt);
             updateNPCs(dt);
-            updateMission(dt);
-            updateZone();
             focusZ = P.crashed ? P.dp.z : P.z;
             if (S.count <= 0 && !S.done)
                 S.raceT += rdt;

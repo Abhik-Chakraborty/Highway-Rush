@@ -85,7 +85,9 @@ export class Site {
     if (body === null) return this.notFound();
     const ext = reqPath.substring(reqPath.lastIndexOf('.') + 1).toLowerCase();
     const r = HttpResponse.of(200, TYPES[ext] ?? 'application/octet-stream', body);
-    r.headers['Cache-Control'] = ext === 'js' || ext === 'css' ? 'public, max-age=600' : 'public, max-age=86400';
+    // Code and audio change often while the game is being built, so make the browser revalidate them every load instead of serving a stale cached copy (reused filenames like bribe-offer.mp3 otherwise play old audio for up to a day). Images/fonts rarely change, so they stay cached.
+    const revalidate = ext === 'js' || ext === 'css' || ext === 'mp3' || ext === 'm4a' || ext === 'wav' || ext === 'ogg';
+    r.headers['Cache-Control'] = revalidate ? 'no-cache' : 'public, max-age=86400';
     return r;
   }
 

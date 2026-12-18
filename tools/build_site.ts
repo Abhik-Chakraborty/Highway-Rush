@@ -372,9 +372,9 @@ function playPage(): string {
   const style =
     '<style>.gnav{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--mut);margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line)}' +
     '.gnav a{color:var(--mut);text-decoration:none}.gnav a:hover{color:var(--ink)}.gnav .gsep{opacity:.5}</style>';
-  const marker = '  <div class="keys">';
-  if (!src.includes(marker)) throw new Error('menu keys row not found');
-  src = src.replace(marker, links + '\n' + marker).replace('</head>', style + '\n</head>');
+  const marker = '   <div id="profileBox"></div>';
+  if (!src.includes(marker)) throw new Error('menu profile row not found');
+  src = src.replace(marker, marker + '\n   ' + links).replace('</head>', style + '\n</head>');
   // the game is served from the public root, so point the module at /game.js
   src = src.replace('src="./dist/game.js"', 'src="/game.js"');
   return src;
