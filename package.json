@@ -14,12 +14,19 @@
     "build:site": "npm run build:tools && node tools/dist/build_site.js",
     "build:server": "tsc -p server/tsconfig.json",
     "build": "npm run build:client && npm run build:site && npm run build:server",
+    "build:mobile": "npm run build && node tools/build_mobile.mjs",
     "start": "node server/dist/main.js",
     "dev": "npm run build && npm run start",
     "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p game/tsconfig.json --noEmit && tsc -p tools/tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
     "@types/node": "^22.10.0",
     "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/ios": "^8.7.1"
   }
 }

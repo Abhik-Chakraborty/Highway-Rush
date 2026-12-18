@@ -11,19 +11,24 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 {
 const $=s=>document.querySelector(s);
 const canvas=$('#c');
-const coarse=matchMedia('(pointer:coarse)').matches;
+const coarse=matchMedia('(pointer:coarse)').matches||/[?&]mob\b/.test(location.search);
 let renderer;
 try{renderer=new THREE.WebGLRenderer({canvas,antialias:!coarse,powerPreference:'high-performance'});}
 catch(e){$('#loading').textContent='This browser could not start WebGL, which the game needs.';throw e;}
-renderer.setPixelRatio(Math.min(devicePixelRatio,coarse?1.5:1.75));
+// adaptive render resolution: sharp by default (min(dpr,2) on phones), drops only under sustained load and recovers when smooth; never below 1.0 absolute, never below 0.85x of target.
+const DPR_T=coarse?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1.75);
+let resScale=1,_resAcc=0,_resFrames=0,_resCd=0;
+function applyRes(){renderer.setPixelRatio(Math.max(1,DPR_T*resScale));renderer.setSize(innerWidth,innerHeight,false);}
+function adaptRes(rdt){if(!coarse)return;_resAcc+=rdt;_resFrames++;if(_resCd>0)_resCd-=rdt;if(_resAcc<.5)return;const fps=_resFrames/_resAcc;_resAcc=0;_resFrames=0;if(_resCd>0)return;let ns=resScale;if(fps<50&&resScale>.85)ns=Math.max(.85,resScale-.05);else if(fps>57&&resScale<1)ns=Math.min(1,resScale+.05);if(ns!==resScale){resScale=ns;applyRes();_resCd=1.2;}}
+applyRes();
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 const scene=new THREE.Scene();
 // image-based lighting: a one-time prefiltered environment so paint, chrome and glass get real reflections and grounded ambient (no HDR file; negligible runtime cost)
 try{const _pm=new THREE.PMREMGenerator(renderer);scene.environment=_pm.fromScene(new RoomEnvironment(),.04).texture;_pm.dispose();scene.environmentIntensity=.35;}catch(e){console.warn('IBL unavailable',e);}
 const camera=new THREE.PerspectiveCamera(60,1,.1,2200);
-function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
-addEventListener('resize',resize);resize();
+function resize(){applyRes();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+addEventListener('resize',resize);addEventListener('orientationchange',()=>{resize();setTimeout(resize,250);});resize();
 
 /* ---------- helpers ---------- */
 let seed=(Date.now()%2147483647)|0;
@@ -33,8 +38,8 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const damp=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-k*dt));
 const cyl=(a,b,h,s=8)=>new THREE.CylinderGeometry(a,b,h,s);
 const mat=(c,o={})=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.85,flatShading:true,...o});m.userData.own=true;return m;};
-const maxAniso=renderer.capabilities.getMaxAnisotropy();
-function canvasTex(w,h,draw,rep=[1,1],srgb=true){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep[0],rep[1]);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=maxAniso;return t;}
+const maxAniso=renderer.capabilities.getMaxAnisotropy();const aniso=Math.min(maxAniso,coarse?4:maxAniso);
+function canvasTex(w,h,draw,rep=[1,1],srgb=true){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep[0],rep[1]);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=aniso;return t;}
 const softTex=canvasTex(64,64,(g)=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.35,'rgba(255,255,255,.55)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64)},[1,1],false);
 const dummy=new THREE.Object3D();
 
@@ -676,13 +681,20 @@ addEventListener('keydown',e=>{if(fps.active())return;if(e.target.tagName==='INP
 addEventListener('keyup',e=>{keys[e.code]=false;});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(S.mode==='play')setPause(true);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.mode==='play')setPause(true);});
-for(const b of document.querySelectorAll('#touch button')){const k=b.dataset.k;
- b.addEventListener('pointerdown',e=>{e.preventDefault();if(k==='view')toggleView();if(k==='act')actionF();if(k==='hit')playerAttack();touchK[k]=true;b.classList.add('on');b.setPointerCapture(e.pointerId);});
- for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{touchK[k]=false;b.classList.remove('on');});}
+function hap(ms){try{navigator.vibrate&&navigator.vibrate(ms);}catch(e){}}
+let _touchN=0; // active touch count, drives the idle-fade on the whole control set
+for(const b of document.querySelectorAll('#touch .tbtn')){const k=b.dataset.k;
+ b.addEventListener('pointerdown',e=>{e.preventDefault();if(touchK[k])return;touchK[k]=true;b.classList.add('on');try{b.setPointerCapture(e.pointerId);}catch(_){}
+  const r=b.getBoundingClientRect(),rp=document.createElement('span');rp.className='trip';rp.style.left=(e.clientX-r.left)+'px';rp.style.top=(e.clientY-r.top)+'px';b.appendChild(rp);setTimeout(()=>rp.remove(),500);
+  hap(k==='brake'?20:k==='boost'?15:10);_touchN++;document.body.classList.add('touching');});
+ for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{if(!touchK[k])return;touchK[k]=false;b.classList.remove('on');_touchN=Math.max(0,_touchN-1);if(!_touchN)document.body.classList.remove('touching');});}
 function readInput(dt){
  const L=keys.ArrowLeft||keys.KeyA||touchK.left,Rt=keys.ArrowRight||keys.KeyD||touchK.right;
  let target=(Rt?1:0)-(L?1:0);
- input.gas=!!(keys.ArrowUp||keys.KeyW||touchK.gas);input.brake=!!(keys.ArrowDown||keys.KeyS||keys.Space||touchK.brake);input.rev=!!(keys.ArrowDown||keys.KeyS||touchK.brake);input.nitro=!!(keys.ShiftLeft||keys.ShiftRight||keys.KeyN||touchK.nitro);input.rear=!!(keys.KeyC||touchK.rear);
+ input.brake=!!(keys.ArrowDown||keys.KeyS||keys.Space||touchK.brake);
+ // Mobile: vehicles auto-accelerate (no need to hold GAS) unless braking; on foot the GAS button still drives.
+ input.gas=!!(keys.ArrowUp||keys.KeyW||touchK.gas||(coarse&&S.mode==='play'&&S.drive!=='foot'&&!input.brake));
+ input.rev=!!(keys.ArrowDown||keys.KeyS||touchK.brake);input.nitro=!!(keys.ShiftLeft||keys.ShiftRight||keys.KeyN||touchK.nitro||touchK.boost);input.rear=!!(keys.KeyC||touchK.rear);
  let pad=null;try{pad=[...(navigator.getGamepads?.()||[])].find(p=>p);}catch(e){}
  if(pad){const ax=pad.axes[0]||0;if(Math.abs(ax)>.12){input.steer=ax;target=null;}
   if(pad.buttons[7]?.value>.1)input.gas=true;if(pad.buttons[6]?.value>.1)input.brake=input.rev=true;if(pad.buttons[0]?.pressed||pad.buttons[5]?.pressed)input.nitro=true;if(pad.buttons[4]?.pressed)input.rear=true;const yb=!!pad.buttons[3]?.pressed;if(yb&&!input.padY)actionF();input.padY=yb;}
@@ -1031,9 +1043,13 @@ addEventListener('pagehide',recordHighway);
 const NET={ws:null,on:false,id:null,code:'',host:null,isHost:false,inRace:false,peers:new Map(),names:{},seed:0,sendT:0,aiT:0,avail:false,lobby:null,lastKind:'punch',over:false};
 const SLOTS9=[[3.6,0],[1.3,0],[5.9,0],[1.3,8],[3.6,8],[5.9,8],[1.3,16],[3.6,16],[5.9,16]];
 const KINDS=['','punch','kick','baton'];
-(async()=>{if(!location.protocol.startsWith('http'))return;try{const r=await fetch('/api/health',{cache:'no-store'});NET.avail=r.ok&&(await r.text()).includes('ok');}catch(e){}modeUI();})();
+// Native app (Capacitor) sets window.HR_SERVER to the deployed server so the online calls reach it;
+// on the web it is unset, so these stay same-origin and web behaviour is unchanged.
+const HR_SRV=(typeof window!=='undefined'&&window.HR_SERVER)||'';
+(async()=>{if(!HR_SRV&&!location.protocol.startsWith('http'))return;try{const r=await fetch((HR_SRV||'')+'/api/health',{cache:'no-store'});NET.avail=r.ok&&(await r.text()).includes('ok');}catch(e){}modeUI();})();
 function netConnect(){return new Promise((res,rej)=>{if(NET.ws&&NET.ws.readyState===1)return res();
- const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws/race');NET.ws=ws;let opened=false;
+ const wsBase=HR_SRV?HR_SRV.replace(/^http/,'ws'):((location.protocol==='https:'?'wss://':'ws://')+location.host);
+ const ws=new WebSocket(wsBase+'/ws/race');NET.ws=ws;let opened=false;
  ws.onopen=()=>{opened=true;res();};ws.onerror=()=>{if(!opened)rej(new Error('Could not reach the race server.'));};ws.onclose=()=>{if(NET.ws===ws)netClosed();};
  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}netMsg(m);};});}
 function netSend(m){if(NET.ws&&NET.ws.readyState===1)NET.ws.send(JSON.stringify(m));}
@@ -1159,7 +1175,26 @@ function openLobby(){audioInit();$('#lobby').hidden=false;lbShow(!!NET.lobby);$(
 $('#lbQuick').onclick=()=>netJoin('quick');$('#lbCreate').onclick=()=>netJoin('create');$('#lbJoinCode').onclick=()=>{const c=$('#lbCode').value.trim().toUpperCase();if(c.length<5){$('#lbErr').textContent='Enter the 5-character race code.';return;}netJoin('code',c);};
 $('#lbCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('#lbJoinCode').click();e.stopPropagation();});
 $('#lbStart').onclick=()=>netSend({t:'start'});$('#lbLeave').onclick=()=>{if(NET.on)netLeave();$('#lobby').hidden=true;lbShow(false);};
-profileUI();$('#resume').onclick=()=>setPause(false);$('#restart').onclick=()=>{setPause(false);if(RACE.on){endRace();startRace();}else startRun();};$('#tomenu').onclick=toMenu;if($('#mute'))$('#mute').onclick=toggleMute;if($('#muteBtn2'))$('#muteBtn2').onclick=toggleMute;$('#pauseBtn').onclick=()=>setPause(true);if($('#brBribe'))$('#brBribe').onclick=()=>bribeChoose(true);if($('#brSurrender'))$('#brSurrender').onclick=()=>bribeChoose(false);
+profileUI();$('#resume').onclick=()=>setPause(false);$('#restart').onclick=()=>{setPause(false);if(RACE.on){endRace();startRace();}else startRun();};$('#tomenu').onclick=toMenu;if($('#pview'))$('#pview').onclick=()=>toggleView();
+/* ---------- mobile: landscape lock, rotate gate, collapsible leaderboard ---------- */
+let _oriPaused=false;
+function hrCheckOrientation(){if(!coarse)return;const portrait=innerHeight>innerWidth;document.body.classList.toggle('portrait',portrait);
+ if(portrait&&S.mode==='play'){_oriPaused=true;setPause(true);}
+ else if(!portrait&&_oriPaused&&S.mode==='paused'){_oriPaused=false;setPause(false);}}
+if(coarse){document.body.classList.add('mob');
+ const hRc=$('#hRacers');if(hRc)hRc.classList.add('collapsed');
+ const lbT=$('#lbToggle');if(lbT)lbT.onclick=()=>{if(hRc){hRc.classList.toggle('collapsed');lbT.classList.toggle('on',!hRc.classList.contains('collapsed'));hap(8);}};
+ addEventListener('resize',hrCheckOrientation);addEventListener('orientationchange',hrCheckOrientation);hrCheckOrientation();
+ // Mobile browser parity with the native app: go fullscreen on first tap, then lock landscape.
+ // Browsers only allow orientation.lock() while fullscreen, so fullscreen must come first.
+ // Graceful no-op where unsupported (e.g. iOS Safari) — the rotate overlay covers that case.
+ const orient=()=>{try{const o=(screen as any).orientation;o&&o.lock&&o.lock('landscape').catch(()=>{});}catch(e){}};
+ const goImmersive=()=>{
+  const el=document.documentElement as any;const rf=el.requestFullscreen||el.webkitRequestFullscreen;
+  try{if(rf&&!document.fullscreenElement){const p=rf.call(el);if(p&&p.then)p.then(orient).catch(orient);else orient();}else orient();}catch(e){orient();}
+  try{const cap=(window as any).Capacitor;cap&&cap.Plugins&&cap.Plugins.ScreenOrientation&&cap.Plugins.ScreenOrientation.lock({orientation:'landscape'});}catch(e){}};
+ addEventListener('pointerdown',function once(){goImmersive();removeEventListener('pointerdown',once);},{once:true});
+}if($('#mute'))$('#mute').onclick=toggleMute;if($('#muteBtn2'))$('#muteBtn2').onclick=toggleMute;$('#pauseBtn').onclick=()=>setPause(true);if($('#brBribe'))$('#brBribe').onclick=()=>bribeChoose(true);if($('#brSurrender'))$('#brSurrender').onclick=()=>bribeChoose(false);
 for(const id of ['vol','vol2']){const el=$('#'+id);if(el){el.addEventListener('input',e=>setVol(+e.target.value/100));el.addEventListener('keydown',e=>e.stopPropagation());}}
 applyVol();
 
@@ -1607,7 +1642,7 @@ function applyAtmos(){
 }
 
 /* ---------- HUD ---------- */
-const hS=$('#hScore'),hD=$('#hDist'),hB=$('#hBest'),hSp=$('#hSpd'),hN=$('#hNitro'),hR=$('#hRacers'),fx=$('#speedfx'),spvNeedle=$('#spvNeedle');
+const hS=$('#hScore'),hD=$('#hDist'),hB=$('#hBest'),hSp=$('#hSpd'),hN=$('#hNitro'),hR=$('#hRacers'),fx=$('#speedfx'),spvNeedle=$('#spvNeedle'),boostBtn=$('.tboost');
 const SPV_MAX=320;
 // draw the speedometer dial: ticks every 20 km/h, bold majors + labels every 40, redline from 260
 function buildSpeedo(){const g=$('#spvTicks');if(!g)return;const NS='http://www.w3.org/2000/svg';
@@ -1618,15 +1653,16 @@ buildSpeedo();
 let hudT=0;
 function updateHud(rdt){
  const kmh=Math.round(Math.abs(P.speed)*3.6);hSp.textContent=P.speed<-.05?'R '+kmh:String(kmh);hN.style.transform=`scaleX(${P.nitro})`;
+ if(boostBtn){boostBtn.style.setProperty('--nf',P.nitro.toFixed(3));boostBtn.classList.toggle('full',P.nitro>=.999);}
  if(spvNeedle)spvNeedle.setAttribute('transform',`rotate(${(-120+Math.min(kmh,SPV_MAX)/SPV_MAX*240).toFixed(1)} 80 80)`);
  fx.style.opacity=S.mode==='play'&&!P.crashed?clamp((P.speed-45)/45,0,1)*.28+(P.wasN?.18:0):0;
  hudT-=rdt;if(hudT>0)return;hudT=.12;
  hS.textContent=Math.round(P.score).toLocaleString();$('#hCash').textContent='$'+String(Math.max(0,Math.round(S.cash))).padStart(8,'0');const st=$('#hStars');st.innerHTML='<b>'+'★'.repeat(Math.ceil(S.wanted))+'</b>'+'★'.repeat(Math.max(0,maxW()-Math.ceil(S.wanted)));st.classList.toggle('flash',S.wanted>0&&S.evadeT>1);hD.textContent=(P.dist/1000).toFixed(2)+' km';hB.textContent='best '+Math.max(best,Math.round(P.score)).toLocaleString();
- if(RACE.on){const st=raceStandings(),ps=totS(P);hR.hidden=false;hR.innerHTML='';let pos=1;st.forEach((r,i)=>{if(r.me)pos=i+1;const li=document.createElement('li');if(r.me)li.className='me';else if(r.down||r.out)li.className='dead';const a=document.createElement('span');a.textContent=`${i+1}. ${r.n}`;const b=document.createElement('span');const g=Math.round(r.s-ps);b.textContent=r.me?'you':r.out?'arrested':r.done?fmtT(r.time):r.down?'down':(g>0?'+':'')+g+' m';li.append(a,b);hR.append(li);});
+ if(RACE.on){const st=raceStandings(),ps=totS(P);hR.hidden=false;hR.innerHTML='';let pos=1;st.forEach((r,i)=>{if(r.me)pos=i+1;const li=document.createElement('li');if(r.me)li.className='me';else if(r.down||r.out)li.className='dead';if(i<3)li.classList.add('top3');const a=document.createElement('span');a.textContent=`${i+1}. ${r.n}`;const b=document.createElement('span');const g=Math.round(r.s-ps);b.textContent=r.me?'you':r.out?'arrested':r.done?fmtT(r.time):r.down?'down':(g>0?'+':'')+g+' m';li.append(a,b);hR.append(li);});
   const hm=$('#hMission');hm.hidden=false;hm.textContent=RACE.pdone?`Finished P${pos} · ${fmtT(RACE.ptime)}`:`Lap ${Math.min(P.lap+1,RACE.laps)}/${RACE.laps} · P${pos}/${st.length} · ${Math.max(0,(RACE.L*RACE.laps-ps)/1000).toFixed(2)} km to go · ${fmtT(RACE.t)} · packages ${RACE.taken}${P.speedMul>1.001?` · bike +${Math.round((P.speedMul-1)*100)}%`:''}`;return;}
  hR.hidden=!RACE.on&&!bots.length;if(hR.hidden)return;
  const list=[{n:S.name,z:P.z,me:true},...bots.map(b=>({n:b.name,z:b.z,dead:b.dead}))].sort((a,b)=>a.z-b.z);
- hR.innerHTML='';list.forEach((r,i)=>{const li=document.createElement('li');if(r.me)li.className='me';else if(r.dead)li.className='dead';const a=document.createElement('span');a.textContent=`${i+1}. ${r.n}`;const b=document.createElement('span');const g=Math.round(P.z-r.z);b.textContent=r.me?'you':r.dead?'wrecked':(g>0?'+':'')+g+' m';li.append(a,b);hR.append(li);});
+ hR.innerHTML='';list.forEach((r,i)=>{const li=document.createElement('li');if(r.me)li.className='me';else if(r.dead)li.className='dead';if(i<3)li.classList.add('top3');const a=document.createElement('span');a.textContent=`${i+1}. ${r.n}`;const b=document.createElement('span');const g=Math.round(P.z-r.z);b.textContent=r.me?'you':r.dead?'wrecked':(g>0?'+':'')+g+' m';li.append(a,b);hR.append(li);});
 }
 
 /* ---------- menu UI ---------- */
@@ -1690,6 +1726,7 @@ let last=performance.now();
 function frame(now){
  requestAnimationFrame(frame);
  const rdt=Math.min(.05,(now-last)/1000);last=now;
+ if(coarse){hrCheckOrientation();adaptRes(rdt);}
  if(fps.active()){fps.frame(rdt);return;}
  if(S.mode==='bribe'){bribeTick(rdt);renderer.render(scene,camera);return;}
  if(S.mode==='paused'||S.mode==='zone'){renderer.render(scene,camera);return;}
