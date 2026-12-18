@@ -381,6 +381,9 @@ function playPage(): string {
 }
 
 function copyDir(from: string, to: string): void {
+  // Git does not track empty directories, so a fresh deploy checkout can lack one
+  // (e.g. game/sfx after all its files were removed). Nothing to copy — skip it.
+  if (!fs.existsSync(from)) return;
   if (fs.existsSync(to)) fs.rmSync(to, { recursive: true, force: true });
   fs.cpSync(from, to, { recursive: true });
 }
