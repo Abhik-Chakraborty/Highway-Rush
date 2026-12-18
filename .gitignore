@@ -18,6 +18,11 @@ game/dist/
 tools/dist/
 *.tsbuildinfo
 
+# Capacitor: generated web bundle (rebuilt by `npm run build:mobile`; copied into the
+# native projects by `npx cap sync`). The android/ and ios/ folders are tracked, but
+# their copied web assets and native build output are ignored by their own .gitignore.
+www/
+
 # Secrets and environment — never commit these
 .env
 .env.*

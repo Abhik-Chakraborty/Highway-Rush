@@ -22,7 +22,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <script type="application/ld+json">[{"@context": "https://schema.org", "@type": "WebSite", "name": "Highway Rush", "url": "{{SITE_URL}}/"}, {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "{{SITE_URL}}/"}, {"@type": "ListItem", "position": 2, "name": "Play", "item": "{{SITE_URL}}/play"}]}]</script>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
@@ -263,12 +263,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-o
 <div id="finish" hidden><div class="fray"></div><div class="fvig"></div><div class="fg1"></div><div class="fg2"></div><div class="ftext"><span class="fkick">You finished</span><span class="fplace" id="finPlace">1st</span><span class="fcash" id="finCash"></span></div></div>
 
 <style>
-#touch{position:fixed;inset:auto 0 0 0;height:150px;pointer-events:none;display:flex;justify-content:space-between;align-items:flex-end;padding:0 14px 16px}
+#touch{position:fixed;inset:auto 0 0 0;height:150px;pointer-events:none;display:flex;justify-content:space-between;align-items:flex-end;padding:0 calc(14px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}
 #touch .grp{display:flex;gap:10px;pointer-events:auto}
 #touch button{width:72px;height:72px;border-radius:18px;border:1px solid var(--line);background:rgba(10,12,16,.5);font-weight:700;font-size:15px;touch-action:none}
 #touch button.on{background:rgba(255,106,26,.55)}
 #touch .gas{height:96px}
-#touch .side{position:absolute;right:14px;bottom:124px;flex-direction:column;gap:8px}#touch .side button{width:60px;height:44px;font-size:12px;border-radius:12px}
+#touch .side{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(124px + env(safe-area-inset-bottom));flex-direction:column;gap:8px}#touch .side button{width:60px;height:44px;font-size:12px;border-radius:12px}
 </style>
 <div id="touch" hidden>
  <div class="grp"><button data-k="left" aria-label="Steer left">◀</button><button data-k="right" aria-label="Steer right">▶</button></div>

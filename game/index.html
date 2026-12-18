@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Highway Rush</title>
 <meta name="claude:search" content="A 3D browser racing game on an endless four-lane highway: weave through traffic in both directions, chase near-miss bonuses and use nitro, while ghost racers pass through you. Crash into traffic and your vehicle is wrecked and the driver thrown out. Choose a bike, hatchback, luxury sedan, sports coupe, SUV or eight-wheel semi truck, four maps, four times of day and four weather types. An arcade highway racer in the spirit of street-racing games.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -242,12 +242,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-o
 <div id="finish" hidden><div class="fray"></div><div class="fvig"></div><div class="fg1"></div><div class="fg2"></div><div class="ftext"><span class="fkick">You finished</span><span class="fplace" id="finPlace">1st</span><span class="fcash" id="finCash"></span></div></div>
 
 <style>
-#touch{position:fixed;inset:auto 0 0 0;height:150px;pointer-events:none;display:flex;justify-content:space-between;align-items:flex-end;padding:0 14px 16px}
+#touch{position:fixed;inset:auto 0 0 0;height:150px;pointer-events:none;display:flex;justify-content:space-between;align-items:flex-end;padding:0 calc(14px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}
 #touch .grp{display:flex;gap:10px;pointer-events:auto}
 #touch button{width:72px;height:72px;border-radius:18px;border:1px solid var(--line);background:rgba(10,12,16,.5);font-weight:700;font-size:15px;touch-action:none}
 #touch button.on{background:rgba(255,106,26,.55)}
 #touch .gas{height:96px}
-#touch .side{position:absolute;right:14px;bottom:124px;flex-direction:column;gap:8px}#touch .side button{width:60px;height:44px;font-size:12px;border-radius:12px}
+#touch .side{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(124px + env(safe-area-inset-bottom));flex-direction:column;gap:8px}#touch .side button{width:60px;height:44px;font-size:12px;border-radius:12px}
 </style>
 <div id="touch" hidden>
  <div class="grp"><button data-k="left" aria-label="Steer left">◀</button><button data-k="right" aria-label="Steer right">▶</button></div>

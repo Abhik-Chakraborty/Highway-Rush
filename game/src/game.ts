@@ -682,7 +682,10 @@ for(const b of document.querySelectorAll('#touch button')){const k=b.dataset.k;
 function readInput(dt){
  const L=keys.ArrowLeft||keys.KeyA||touchK.left,Rt=keys.ArrowRight||keys.KeyD||touchK.right;
  let target=(Rt?1:0)-(L?1:0);
- input.gas=!!(keys.ArrowUp||keys.KeyW||touchK.gas);input.brake=!!(keys.ArrowDown||keys.KeyS||keys.Space||touchK.brake);input.rev=!!(keys.ArrowDown||keys.KeyS||touchK.brake);input.nitro=!!(keys.ShiftLeft||keys.ShiftRight||keys.KeyN||touchK.nitro);input.rear=!!(keys.KeyC||touchK.rear);
+ input.brake=!!(keys.ArrowDown||keys.KeyS||keys.Space||touchK.brake);
+ // Mobile: vehicles auto-accelerate (no need to hold GAS) unless braking; on foot the GAS button still drives.
+ input.gas=!!(keys.ArrowUp||keys.KeyW||touchK.gas||(coarse&&S.mode==='play'&&S.drive!=='foot'&&!input.brake));
+ input.rev=!!(keys.ArrowDown||keys.KeyS||touchK.brake);input.nitro=!!(keys.ShiftLeft||keys.ShiftRight||keys.KeyN||touchK.nitro);input.rear=!!(keys.KeyC||touchK.rear);
  let pad=null;try{pad=[...(navigator.getGamepads?.()||[])].find(p=>p);}catch(e){}
  if(pad){const ax=pad.axes[0]||0;if(Math.abs(ax)>.12){input.steer=ax;target=null;}
   if(pad.buttons[7]?.value>.1)input.gas=true;if(pad.buttons[6]?.value>.1)input.brake=input.rev=true;if(pad.buttons[0]?.pressed||pad.buttons[5]?.pressed)input.nitro=true;if(pad.buttons[4]?.pressed)input.rear=true;const yb=!!pad.buttons[3]?.pressed;if(yb&&!input.padY)actionF();input.padY=yb;}
@@ -1031,9 +1034,13 @@ addEventListener('pagehide',recordHighway);
 const NET={ws:null,on:false,id:null,code:'',host:null,isHost:false,inRace:false,peers:new Map(),names:{},seed:0,sendT:0,aiT:0,avail:false,lobby:null,lastKind:'punch',over:false};
 const SLOTS9=[[3.6,0],[1.3,0],[5.9,0],[1.3,8],[3.6,8],[5.9,8],[1.3,16],[3.6,16],[5.9,16]];
 const KINDS=['','punch','kick','baton'];
-(async()=>{if(!location.protocol.startsWith('http'))return;try{const r=await fetch('/api/health',{cache:'no-store'});NET.avail=r.ok&&(await r.text()).includes('ok');}catch(e){}modeUI();})();
+// Native app (Capacitor) sets window.HR_SERVER to the deployed server so the online calls reach it;
+// on the web it is unset, so these stay same-origin and web behaviour is unchanged.
+const HR_SRV=(typeof window!=='undefined'&&window.HR_SERVER)||'';
+(async()=>{if(!HR_SRV&&!location.protocol.startsWith('http'))return;try{const r=await fetch((HR_SRV||'')+'/api/health',{cache:'no-store'});NET.avail=r.ok&&(await r.text()).includes('ok');}catch(e){}modeUI();})();
 function netConnect(){return new Promise((res,rej)=>{if(NET.ws&&NET.ws.readyState===1)return res();
- const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws/race');NET.ws=ws;let opened=false;
+ const wsBase=HR_SRV?HR_SRV.replace(/^http/,'ws'):((location.protocol==='https:'?'wss://':'ws://')+location.host);
+ const ws=new WebSocket(wsBase+'/ws/race');NET.ws=ws;let opened=false;
  ws.onopen=()=>{opened=true;res();};ws.onerror=()=>{if(!opened)rej(new Error('Could not reach the race server.'));};ws.onclose=()=>{if(NET.ws===ws)netClosed();};
  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}netMsg(m);};});}
 function netSend(m){if(NET.ws&&NET.ws.readyState===1)NET.ws.send(JSON.stringify(m));}
