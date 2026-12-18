@@ -1,6 +1,12 @@
 {
   "version": 1,
   "skills": {
+    "3d-retina-resolution": {
+      "source": "MengTo/Skills",
+      "sourceType": "github",
+      "skillPath": "agent-skills/3d/3d-retina-resolution/SKILL.md",
+      "computedHash": "1fe7bc30b713a8c4b6dc493febdfa4b2ea78bd7203509782d111ef215df56676"
+    },
     "ai-behavior-trees-utility-ai": {
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github",
