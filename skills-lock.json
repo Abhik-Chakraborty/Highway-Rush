@@ -19,11 +19,143 @@
       "skillPath": "skills/other-engines/bevy-ecs/SKILL.md",
       "computedHash": "db9f68893b56957f0ec1c6c2f04d651363db4aba34b29beff7505827752fa6c1"
     },
+    "build-mobile-threejs-games": {
+      "source": "MengTo/Skills",
+      "sourceType": "github",
+      "skillPath": "agent-skills/game-development/build-mobile-threejs-games/SKILL.md",
+      "computedHash": "69612c2fa511323ae867262ac69189764bd4de756674837095a44216f45adc56"
+    },
     "camera-systems": {
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github",
       "skillPath": "skills/disciplines/camera-systems/SKILL.md",
       "computedHash": "199cc429473276fa68da5facc336fd8f137ee5f84a791eb298c88c8efee484a8"
+    },
+    "capacitor-android-dex-optimization": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-android-dex-optimization/SKILL.md",
+      "computedHash": "7b275edfde3353a4d51c06c4c619137c0e98fc6822beefe2cc510ca512e16df4"
+    },
+    "capacitor-angular": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-angular/SKILL.md",
+      "computedHash": "187f31eb551e0a76b597686f9a8079ef0ae70f80735e6f854811d7d8c14c8fa9"
+    },
+    "capacitor-app-creation": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-app-creation/SKILL.md",
+      "computedHash": "1a92c4754a6d54434c645bbef61036a1bc816eab49ec96749ca2baf9e018f620"
+    },
+    "capacitor-app-development": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-app-development/SKILL.md",
+      "computedHash": "6609a37e66b1cb48a2349b1e57cfef9a02d8a2c561d5a36014f52e04b045438e"
+    },
+    "capacitor-app-spm-migration": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-app-spm-migration/SKILL.md",
+      "computedHash": "64e9b8765fa333197f097f9114b60f4ba9eb79f60dd071f38553bf5676ab462c"
+    },
+    "capacitor-app-upgrades": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-app-upgrades/SKILL.md",
+      "computedHash": "825bf33a0af6b9241ca952aba81026cf949cdaa0125da533ed6718b32bbc413d"
+    },
+    "capacitor-expert": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-expert/SKILL.md",
+      "computedHash": "0b1eecdc22cea1d957cb353a131cf27a0fb7a352dfe73e19901166ccbb9c340b"
+    },
+    "capacitor-in-app-purchases": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-in-app-purchases/SKILL.md",
+      "computedHash": "a30b835479db050ac95d0ea40147ab78a68e21ee17f21d260b059d3a96c93f63"
+    },
+    "capacitor-mcp": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-mcp/SKILL.md",
+      "computedHash": "0d6bf9d06822b5b6d32605ba94e94808702c2d6c09008b92464cae100a5c70b7"
+    },
+    "capacitor-platforms": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-platforms/SKILL.md",
+      "computedHash": "5ae8107a9d257a1bd0aca329954efcdf9d923b6bf5c802633d9eddd2e0f7bfd4"
+    },
+    "capacitor-plugin-development": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-plugin-development/SKILL.md",
+      "computedHash": "37791577896a2b3dd7fd055ebf45bb11236ce51bf547c97bee02f3e8b51ff8b0"
+    },
+    "capacitor-plugin-spm-support": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-plugin-spm-support/SKILL.md",
+      "computedHash": "62c49e9294558e7c967b946c51bcdb0b4fb4de84a95ed093a1fc36a4efba772d"
+    },
+    "capacitor-plugin-upgrades": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-plugin-upgrades/SKILL.md",
+      "computedHash": "a4242185a667069fde019ef1d55a033c6634dc5214adf59a7da68f7c21f0f112"
+    },
+    "capacitor-plugins": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-plugins/SKILL.md",
+      "computedHash": "a82a9f2043abbc53588c4dd71d5910e5b753ab5556f37b55fc8a242c710aaaa0"
+    },
+    "capacitor-push-notifications": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-push-notifications/SKILL.md",
+      "computedHash": "80b1e3a072765b70d5418ddc659988d6304ce4bcbbe5e25d42d4c765ffbc4911"
+    },
+    "capacitor-react": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-react/SKILL.md",
+      "computedHash": "88f556ee351386a0ed53410f6cb75ed5674bb669da8125b0b82c5a8ac5dc0e7d"
+    },
+    "capacitor-vue": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capacitor-vue/SKILL.md",
+      "computedHash": "647e1d4b72f9e2d31148e696a64da851e6adf3319f2c7f9540526d05d79adaa9"
+    },
+    "capawesome-cli": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capawesome-cli/SKILL.md",
+      "computedHash": "180f69a9f94eba7c9d7a617b58319d9eaeffcee34fb353997024058d3ccfb3f6"
+    },
+    "capawesome-cloud": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capawesome-cloud/SKILL.md",
+      "computedHash": "2c84993bdf1e88966716493a452b1592e5aee8618046503760a97f2ae5c0da7a"
+    },
+    "capawesome-mcp": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capawesome-mcp/SKILL.md",
+      "computedHash": "bdd65c66eb35afe93a1f744459a35532793013a9774336a8f1a659541a43742a"
+    },
+    "capgo-cloud-migration": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/capgo-cloud-migration/SKILL.md",
+      "computedHash": "02b19538ee798c984d7cd67b1877dbf10bc60f01f5eb98fa4270bfb24be0df7b"
     },
     "card-game": {
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
@@ -204,6 +336,66 @@
       "sourceType": "github",
       "skillPath": "skills/disciplines/input-systems/SKILL.md",
       "computedHash": "35cbea67ce4803592c73e63a36e762d4814ad94ca686f5c9ae23f4bd6ad87386"
+    },
+    "ionic-angular": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/ionic-angular/SKILL.md",
+      "computedHash": "f3bea30bc23500f40acd4d13a9ead62d3bc4d8f14720aeccec1f6d27481c2572"
+    },
+    "ionic-app-creation": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/ionic-app-creation/SKILL.md",
+      "computedHash": "82e4f63f02ebf5fa62f5fa681f3594b9f39d8f698e3203e3fc67d40e90773cb3"
+    },
+    "ionic-app-development": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/ionic-app-development/SKILL.md",
+      "computedHash": "a4f4d890968172c1deb3c3f668e47db010668747371c5ef933d7b95574c740f6"
+    },
+    "ionic-app-upgrades": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/ionic-app-upgrades/SKILL.md",
+      "computedHash": "9861df01cb934bb53c5115a857a5d39fe683be502d50726fb0c4b100455641cf"
+    },
+    "ionic-appflow-migration": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/ionic-appflow-migration/SKILL.md",
+      "computedHash": "f5225d8b69b0a813bc50497c0ba51189331b6cfe0b1fe6c28faaf7f1f921bd74"
+    },
+    "ionic-enterprise-sdk-migration": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/ionic-enterprise-sdk-migration/SKILL.md",
+      "computedHash": "6344b2e00fe39646ccad25ec8604ee200c6f4203bc8593a392c6b5c42cac0860"
+    },
+    "ionic-expert": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/ionic-expert/SKILL.md",
+      "computedHash": "d132f4caf35f280e57fe40ad93fa38a0b461cf5982e7e3921a5ce478d5667b34"
+    },
+    "ionic-framework-mcp": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/ionic-framework-mcp/SKILL.md",
+      "computedHash": "78565a91800928e834888d7e772d645e57a5480c722508dbef6a9f5a0321be6a"
+    },
+    "ionic-react": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/ionic-react/SKILL.md",
+      "computedHash": "83fb4a5202d8c0528ad0a89074c0716606ad289bdee87ee59fd597aa35f5657b"
+    },
+    "ionic-vue": {
+      "source": "capawesome-team/skills",
+      "sourceType": "github",
+      "skillPath": "skills/ionic-vue/SKILL.md",
+      "computedHash": "1e96c778bd4bf3a841a71acbb2551cd42dd372ea913dd812f6d260572314eee9"
     },
     "itch-publish": {
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
