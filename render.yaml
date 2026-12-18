@@ -14,3 +14,20 @@ services:
       # Set it if you later add a custom domain, e.g. https://www.yourgame.com
       - key: SITE_URL
         sync: false
+
+  # QA / staging deploy. Separate service and URL, so it never affects the prod
+  # service above. `branch` pins it to the mobile feature branch; prod has no
+  # `branch`, so it keeps deploying the Blueprint's branch (main). For Render to
+  # create this service, the Blueprint must read a render.yaml that contains it
+  # (i.e. this change has to reach the branch the Blueprint syncs from).
+  - type: web
+    name: highway-rush-qa
+    runtime: docker
+    plan: free
+    branch: feature/mobileCompatibility
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: SITE_URL
+        sync: false
