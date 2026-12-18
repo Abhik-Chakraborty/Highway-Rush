@@ -193,6 +193,12 @@
       "skillPath": "skills/genres/fps-shooter/SKILL.md",
       "computedHash": "e7ef191a3fc30b57e68cc1b1651b515ed0cddd16205bd35be4e1464a54eccad3"
     },
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "computedHash": "89496d5dd00f4810205f351759594fc2742bf8eea85a2f2b2d1de59f4bd91576"
+    },
     "game-ai": {
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github",

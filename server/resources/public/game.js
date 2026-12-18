@@ -11,7 +11,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 {
     const $ = s => document.querySelector(s);
     const canvas = $('#c');
-    const coarse = matchMedia('(pointer:coarse)').matches;
+    const coarse = matchMedia('(pointer:coarse)').matches || /[?&]mob\b/.test(location.search);
     let renderer;
     try {
         renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse, powerPreference: 'high-performance' });
@@ -1985,14 +1985,37 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         setPause(true); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'play')
         setPause(true); });
-    for (const b of document.querySelectorAll('#touch button')) {
+    function hap(ms) { try {
+        navigator.vibrate && navigator.vibrate(ms);
+    }
+    catch (e) { } }
+    let _touchN = 0; // active touch count, drives the idle-fade on the whole control set
+    for (const b of document.querySelectorAll('#touch .tbtn')) {
         const k = b.dataset.k;
-        b.addEventListener('pointerdown', e => { e.preventDefault(); if (k === 'view')
-            toggleView(); if (k === 'act')
-            actionF(); if (k === 'hit')
-            playerAttack(); touchK[k] = true; b.classList.add('on'); b.setPointerCapture(e.pointerId); });
+        b.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            if (touchK[k])
+                return;
+            touchK[k] = true;
+            b.classList.add('on');
+            try {
+                b.setPointerCapture(e.pointerId);
+            }
+            catch (_) { }
+            const r = b.getBoundingClientRect(), rp = document.createElement('span');
+            rp.className = 'trip';
+            rp.style.left = (e.clientX - r.left) + 'px';
+            rp.style.top = (e.clientY - r.top) + 'px';
+            b.appendChild(rp);
+            setTimeout(() => rp.remove(), 500);
+            hap(k === 'brake' ? 20 : k === 'boost' ? 15 : 10);
+            _touchN++;
+            document.body.classList.add('touching');
+        });
         for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
-            b.addEventListener(ev, () => { touchK[k] = false; b.classList.remove('on'); });
+            b.addEventListener(ev, () => { if (!touchK[k])
+                return; touchK[k] = false; b.classList.remove('on'); _touchN = Math.max(0, _touchN - 1); if (!_touchN)
+                document.body.classList.remove('touching'); });
     }
     function readInput(dt) {
         const L = keys.ArrowLeft || keys.KeyA || touchK.left, Rt = keys.ArrowRight || keys.KeyD || touchK.right;
@@ -2001,7 +2024,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         // Mobile: vehicles auto-accelerate (no need to hold GAS) unless braking; on foot the GAS button still drives.
         input.gas = !!(keys.ArrowUp || keys.KeyW || touchK.gas || (coarse && S.mode === 'play' && S.drive !== 'foot' && !input.brake));
         input.rev = !!(keys.ArrowDown || keys.KeyS || touchK.brake);
-        input.nitro = !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyN || touchK.nitro);
+        input.nitro = !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyN || touchK.nitro || touchK.boost);
         input.rear = !!(keys.KeyC || touchK.rear);
         let pad = null;
         try {
@@ -4195,6 +4218,52 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     else
         startRun(); };
     $('#tomenu').onclick = toMenu;
+    if ($('#pview'))
+        $('#pview').onclick = () => toggleView();
+    /* ---------- mobile: landscape lock, rotate gate, collapsible leaderboard ---------- */
+    let _oriPaused = false;
+    function hrCheckOrientation() {
+        if (!coarse)
+            return;
+        const portrait = innerHeight > innerWidth;
+        document.body.classList.toggle('portrait', portrait);
+        if (portrait && S.mode === 'play') {
+            _oriPaused = true;
+            setPause(true);
+        }
+        else if (!portrait && _oriPaused && S.mode === 'paused') {
+            _oriPaused = false;
+            setPause(false);
+        }
+    }
+    if (coarse) {
+        document.body.classList.add('mob');
+        const hRc = $('#hRacers');
+        if (hRc)
+            hRc.classList.add('collapsed');
+        const lbT = $('#lbToggle');
+        if (lbT)
+            lbT.onclick = () => { if (hRc) {
+                hRc.classList.toggle('collapsed');
+                lbT.classList.toggle('on', !hRc.classList.contains('collapsed'));
+                hap(8);
+            } };
+        addEventListener('resize', hrCheckOrientation);
+        addEventListener('orientationchange', hrCheckOrientation);
+        hrCheckOrientation();
+        const lockLand = () => {
+            try {
+                screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { });
+            }
+            catch (e) { }
+            try {
+                const cap = window.Capacitor;
+                cap && cap.Plugins && cap.Plugins.ScreenOrientation && cap.Plugins.ScreenOrientation.lock({ orientation: 'landscape' });
+            }
+            catch (e) { }
+        };
+        addEventListener('pointerdown', function once() { lockLand(); removeEventListener('pointerdown', once); }, { once: true });
+    }
     if ($('#mute'))
         $('#mute').onclick = toggleMute;
     if ($('#muteBtn2'))
@@ -5956,7 +6025,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         roadMat.color.setScalar(1 - W.wet * .25);
     }
     /* ---------- HUD ---------- */
-    const hS = $('#hScore'), hD = $('#hDist'), hB = $('#hBest'), hSp = $('#hSpd'), hN = $('#hNitro'), hR = $('#hRacers'), fx = $('#speedfx'), spvNeedle = $('#spvNeedle');
+    const hS = $('#hScore'), hD = $('#hDist'), hB = $('#hBest'), hSp = $('#hSpd'), hN = $('#hNitro'), hR = $('#hRacers'), fx = $('#speedfx'), spvNeedle = $('#spvNeedle'), boostBtn = $('.tboost');
     const SPV_MAX = 320;
     // draw the speedometer dial: ticks every 20 km/h, bold majors + labels every 40, redline from 260
     function buildSpeedo() {
@@ -5988,6 +6057,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         const kmh = Math.round(Math.abs(P.speed) * 3.6);
         hSp.textContent = P.speed < -.05 ? 'R ' + kmh : String(kmh);
         hN.style.transform = `scaleX(${P.nitro})`;
+        if (boostBtn) {
+            boostBtn.style.setProperty('--nf', P.nitro.toFixed(3));
+            boostBtn.classList.toggle('full', P.nitro >= .999);
+        }
         if (spvNeedle)
             spvNeedle.setAttribute('transform', `rotate(${(-120 + Math.min(kmh, SPV_MAX) / SPV_MAX * 240).toFixed(1)} 80 80)`);
         fx.style.opacity = S.mode === 'play' && !P.crashed ? clamp((P.speed - 45) / 45, 0, 1) * .28 + (P.wasN ? .18 : 0) : 0;
@@ -6011,7 +6084,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
                 pos = i + 1; const li = document.createElement('li'); if (r.me)
                 li.className = 'me';
             else if (r.down || r.out)
-                li.className = 'dead'; const a = document.createElement('span'); a.textContent = `${i + 1}. ${r.n}`; const b = document.createElement('span'); const g = Math.round(r.s - ps); b.textContent = r.me ? 'you' : r.out ? 'arrested' : r.done ? fmtT(r.time) : r.down ? 'down' : (g > 0 ? '+' : '') + g + ' m'; li.append(a, b); hR.append(li); });
+                li.className = 'dead'; if (i < 3)
+                li.classList.add('top3'); const a = document.createElement('span'); a.textContent = `${i + 1}. ${r.n}`; const b = document.createElement('span'); const g = Math.round(r.s - ps); b.textContent = r.me ? 'you' : r.out ? 'arrested' : r.done ? fmtT(r.time) : r.down ? 'down' : (g > 0 ? '+' : '') + g + ' m'; li.append(a, b); hR.append(li); });
             const hm = $('#hMission');
             hm.hidden = false;
             hm.textContent = RACE.pdone ? `Finished P${pos} · ${fmtT(RACE.ptime)}` : `Lap ${Math.min(P.lap + 1, RACE.laps)}/${RACE.laps} · P${pos}/${st.length} · ${Math.max(0, (RACE.L * RACE.laps - ps) / 1000).toFixed(2)} km to go · ${fmtT(RACE.t)} · packages ${RACE.taken}${P.speedMul > 1.001 ? ` · bike +${Math.round((P.speedMul - 1) * 100)}%` : ''}`;
@@ -6025,7 +6099,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         list.forEach((r, i) => { const li = document.createElement('li'); if (r.me)
             li.className = 'me';
         else if (r.dead)
-            li.className = 'dead'; const a = document.createElement('span'); a.textContent = `${i + 1}. ${r.n}`; const b = document.createElement('span'); const g = Math.round(P.z - r.z); b.textContent = r.me ? 'you' : r.dead ? 'wrecked' : (g > 0 ? '+' : '') + g + ' m'; li.append(a, b); hR.append(li); });
+            li.className = 'dead'; if (i < 3)
+            li.classList.add('top3'); const a = document.createElement('span'); a.textContent = `${i + 1}. ${r.n}`; const b = document.createElement('span'); const g = Math.round(P.z - r.z); b.textContent = r.me ? 'you' : r.dead ? 'wrecked' : (g > 0 ? '+' : '') + g + ' m'; li.append(a, b); hR.append(li); });
     }
     /* ---------- menu UI ---------- */
     function chips(el, obj, key, label = v => obj[v].name, after) { el.innerHTML = ''; for (const k of Object.keys(obj)) {
@@ -6257,6 +6332,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         requestAnimationFrame(frame);
         const rdt = Math.min(.05, (now - last) / 1000);
         last = now;
+        if (coarse)
+            hrCheckOrientation();
         if (fps.active()) {
             fps.frame(rdt);
             return;
