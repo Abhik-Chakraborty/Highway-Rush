@@ -15,15 +15,20 @@ const coarse=matchMedia('(pointer:coarse)').matches||/[?&]mob\b/.test(location.s
 let renderer;
 try{renderer=new THREE.WebGLRenderer({canvas,antialias:!coarse,powerPreference:'high-performance'});}
 catch(e){$('#loading').textContent='This browser could not start WebGL, which the game needs.';throw e;}
-renderer.setPixelRatio(Math.min(devicePixelRatio,coarse?1.5:1.75));
+// adaptive render resolution: sharp by default (min(dpr,2) on phones), drops only under sustained load and recovers when smooth; never below 1.0 absolute, never below 0.85x of target.
+const DPR_T=coarse?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1.75);
+let resScale=1,_resAcc=0,_resFrames=0,_resCd=0;
+function applyRes(){renderer.setPixelRatio(Math.max(1,DPR_T*resScale));renderer.setSize(innerWidth,innerHeight,false);}
+function adaptRes(rdt){if(!coarse)return;_resAcc+=rdt;_resFrames++;if(_resCd>0)_resCd-=rdt;if(_resAcc<.5)return;const fps=_resFrames/_resAcc;_resAcc=0;_resFrames=0;if(_resCd>0)return;let ns=resScale;if(fps<50&&resScale>.85)ns=Math.max(.85,resScale-.05);else if(fps>57&&resScale<1)ns=Math.min(1,resScale+.05);if(ns!==resScale){resScale=ns;applyRes();_resCd=1.2;}}
+applyRes();
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 const scene=new THREE.Scene();
 // image-based lighting: a one-time prefiltered environment so paint, chrome and glass get real reflections and grounded ambient (no HDR file; negligible runtime cost)
 try{const _pm=new THREE.PMREMGenerator(renderer);scene.environment=_pm.fromScene(new RoomEnvironment(),.04).texture;_pm.dispose();scene.environmentIntensity=.35;}catch(e){console.warn('IBL unavailable',e);}
 const camera=new THREE.PerspectiveCamera(60,1,.1,2200);
-function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
-addEventListener('resize',resize);resize();
+function resize(){applyRes();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+addEventListener('resize',resize);addEventListener('orientationchange',()=>{resize();setTimeout(resize,250);});resize();
 
 /* ---------- helpers ---------- */
 let seed=(Date.now()%2147483647)|0;
@@ -33,8 +38,8 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const damp=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-k*dt));
 const cyl=(a,b,h,s=8)=>new THREE.CylinderGeometry(a,b,h,s);
 const mat=(c,o={})=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.85,flatShading:true,...o});m.userData.own=true;return m;};
-const maxAniso=renderer.capabilities.getMaxAnisotropy();
-function canvasTex(w,h,draw,rep=[1,1],srgb=true){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep[0],rep[1]);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=maxAniso;return t;}
+const maxAniso=renderer.capabilities.getMaxAnisotropy();const aniso=Math.min(maxAniso,coarse?4:maxAniso);
+function canvasTex(w,h,draw,rep=[1,1],srgb=true){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep[0],rep[1]);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=aniso;return t;}
 const softTex=canvasTex(64,64,(g)=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.35,'rgba(255,255,255,.55)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64)},[1,1],false);
 const dummy=new THREE.Object3D();
 
@@ -1715,7 +1720,7 @@ let last=performance.now();
 function frame(now){
  requestAnimationFrame(frame);
  const rdt=Math.min(.05,(now-last)/1000);last=now;
- if(coarse)hrCheckOrientation();
+ if(coarse){hrCheckOrientation();adaptRes(rdt);}
  if(fps.active()){fps.frame(rdt);return;}
  if(S.mode==='bribe'){bribeTick(rdt);renderer.render(scene,camera);return;}
  if(S.mode==='paused'||S.mode==='zone'){renderer.render(scene,camera);return;}

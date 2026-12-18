@@ -20,7 +20,23 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         $('#loading').textContent = 'This browser could not start WebGL, which the game needs.';
         throw e;
     }
-    renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 1.75));
+    // adaptive render resolution: sharp by default (min(dpr,2) on phones), drops only under sustained load and recovers when smooth; never below 1.0 absolute, never below 0.85x of target.
+    const DPR_T = coarse ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.75);
+    let resScale = 1, _resAcc = 0, _resFrames = 0, _resCd = 0;
+    function applyRes() { renderer.setPixelRatio(Math.max(1, DPR_T * resScale)); renderer.setSize(innerWidth, innerHeight, false); }
+    function adaptRes(rdt) { if (!coarse)
+        return; _resAcc += rdt; _resFrames++; if (_resCd > 0)
+        _resCd -= rdt; if (_resAcc < .5)
+        return; const fps = _resFrames / _resAcc; _resAcc = 0; _resFrames = 0; if (_resCd > 0)
+        return; let ns = resScale; if (fps < 50 && resScale > .85)
+        ns = Math.max(.85, resScale - .05);
+    else if (fps > 57 && resScale < 1)
+        ns = Math.min(1, resScale + .05); if (ns !== resScale) {
+        resScale = ns;
+        applyRes();
+        _resCd = 1.2;
+    } }
+    applyRes();
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -36,8 +52,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         console.warn('IBL unavailable', e);
     }
     const camera = new THREE.PerspectiveCamera(60, 1, .1, 2200);
-    function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+    function resize() { applyRes(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
     addEventListener('resize', resize);
+    addEventListener('orientationchange', () => { resize(); setTimeout(resize, 250); });
     resize();
     /* ---------- helpers ---------- */
     let seed = (Date.now() % 2147483647) | 0;
@@ -48,8 +65,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     const cyl = (a, b, h, s = 8) => new THREE.CylinderGeometry(a, b, h, s);
     const mat = (c, o = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: .85, flatShading: true, ...o }); m.userData.own = true; return m; };
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const aniso = Math.min(maxAniso, coarse ? 4 : maxAniso);
     function canvasTex(w, h, draw, rep = [1, 1], srgb = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); if (srgb)
-        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t; }
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; }
     const softTex = canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.35, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }, [1, 1], false);
     const dummy = new THREE.Object3D();
     /* ---------- road path: an endless generated road with curves and hills; game logic runs in road space (x across, z = -distance) ---------- */
@@ -6332,8 +6350,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
         requestAnimationFrame(frame);
         const rdt = Math.min(.05, (now - last) / 1000);
         last = now;
-        if (coarse)
+        if (coarse) {
             hrCheckOrientation();
+            adaptRes(rdt);
+        }
         if (fps.active()) {
             fps.frame(rdt);
             return;
